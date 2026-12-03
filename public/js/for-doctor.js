@@ -5,7 +5,7 @@
 // suggestion to start, stop or change a medicine.
 // Pure: no DOM, no network. Browser, server (Leffy) and tests.
 import { TAGS, noteData, melbDay, tabletDays, liveNotes, BODY_CHECK } from './kimon-model.js';
-import { bpInsight, bpSeries, extract, fmtDate, parseDate } from './metrics.js';
+import { bpInsight, bpSeries, extract, fmtDate, parseDate, monthLine, changeWords, ldlContext, STAGES } from './metrics.js';
 import { currentMeds, dailyMeds, medLine, NOT_DAILY } from './meds-model.js';
 import { QUICK_TAG } from './quick-checks.js';
 
@@ -41,6 +41,8 @@ export function appointment(canon = {}, now = new Date()) {
 export function apptLine(a) {
   if (!a) return 'No appointment date recorded.';
   const d = fmtDate(a.date, { year: true });
+  // A date that has passed is not a booking.
+  const after = a.status === 'upcoming' || a.status === 'moved' ? '' : ' No new appointment booked.';
   return {
     upcoming: `Next: ${a.kind} on ${d}.`,
     'results-in': `${a.kind} on ${d}: results are in the record.`,
@@ -48,14 +50,14 @@ export function apptLine(a) {
     waiting: `${a.kind} on ${d}: waiting for results.`,
     moved: `${a.kind} on ${d} was moved; new date not recorded.`,
     unknown: `${a.kind} on ${d}: result not recorded yet.`,
-  }[a.status];
+  }[a.status] + after;
 }
 
 // His own numbers: blood pressure, tablets, check-ins, medicines.
 export function doctorSummary(canon = {}, now = new Date()) {
   const b = bpInsight(canon, now);
   const rs = bpSeries(canon.testResults || []).readings.filter(r => r.by === 'Kimon' || !r.by);
-  const out = { bp: null, sinceChange: null, tablets: null, checks: [], meds: [], appt: appointment(canon, now) };
+  const out = { bp: null, sinceChange: null, month: null, tablets: null, checks: [], meds: [], appt: appointment(canon, now) };
   if (b && rs.length) {
     const all = rs.map(r => [r.sys, r.dia]);
     const avg = i => Math.round(all.reduce((a, x) => a + x[i], 0) / all.length);
@@ -63,6 +65,7 @@ export function doctorSummary(canon = {}, now = new Date()) {
     out.bp = { n: rs.length, days, from: melbDay(rs[rs.length - 1].at), sys: avg(0), dia: avg(1),
       sysLo: Math.min(...all.map(x => x[0])), sysHi: Math.max(...all.map(x => x[0])), diaLo: Math.min(...all.map(x => x[1])), diaHi: Math.max(...all.map(x => x[1])) };
     out.sinceChange = b.sinceChange;
+    out.month = b.month;
   }
   // Tablets: days ticked since he started ticking, today left out until done.
   const ticked = tabletDays(canon.notes || [], 'Kimon');
@@ -93,8 +96,9 @@ export function doctorSummary(canon = {}, now = new Date()) {
 export function summaryLines(s) {
   const L = [];
   if (s.bp) L.push(`Blood pressure at home: ${s.bp.n} readings on ${s.bp.days} days since ${fmtDate(s.bp.from)}, average ${s.bp.sys}/${s.bp.dia} (top ${s.bp.sysLo} to ${s.bp.sysHi}, bottom ${s.bp.diaLo} to ${s.bp.diaHi}).`);
+  if (s.month) L.push(monthLine(s.month, 'My'));
   const c = s.sinceChange;
-  if (c) L.push(`Since ${short(c.name)} was ${c.what} on ${fmtDate(c.day)}: average ${c.after.sys}/${c.after.dia} over ${c.after.n} readings${c.before ? ` (before: ${c.before.sys}/${c.before.dia})` : ''}.`);
+  if (c) L.push(`Since ${changeWords(c, short(c.name))} on ${fmtDate(c.day)}: average ${c.after.sys}/${c.after.dia} over ${c.after.n} readings${c.before ? ` (before: ${c.before.sys}/${c.before.dia})` : ''}.`);
   if (s.tablets) L.push(`Daily tablets ticked on ${s.tablets.yes} of ${s.tablets.of} days since ${fmtDate(s.tablets.from)}.`);
   if (s.checks.length) L.push(`Weekly check-ins: ${s.checks.map(x => `${fmtDate(x.day)} ${x.clear ? 'no symptoms' : 'noted ' + x.odd.join(', ')}`).join('; ')}.`);
   if (s.meds.length) L.push(`Medicines: ${s.meds.join('; ')}.`);
@@ -126,11 +130,11 @@ export function nextQuestions(canon = {}, now = new Date()) {
       why: `Your calcium scan showed plaque${where.length ? `, most in the ${where.join(' and ')} (calcium scores)` : ''}. It can't show narrowing; the angiogram can. Also ask: what result would mean an invasive angiogram?` });
   }
   // 2. Cholesterol: a goal, a statin, and no re-check since.
-  const goal = (canon.questions || []).map(q => String(q.answer || '').match(/LDL[^:<]*[:\s]*<\s*([\d.]+)/i)).find(Boolean);
-  const target = goal ? +goal[1] : null;
+  const lc = ldlContext(canon, m);
+  const target = lc.from === 'lab' ? null : lc.target;
   const statin = meds.find(x => /statin/i.test(x.name));
   if (statin && m.ldl) {
-    const started = (canon.changelog || []).filter(c => c.tab === 'Medications' && String(c.key).split('.')[0] === statin.name).map(c => String(c.ts).slice(0, 10)).sort()[0] || '';
+    const started = lc.med?.started || lc.med?.listed || '';
     const before = !started || iso(m.ldl.date) < started;
     if (before || (target && m.ldl.value > target)) {
       out.push({ id: 'ldl', topic: 'Cholesterol',
@@ -151,7 +155,7 @@ export function nextQuestions(canon = {}, now = new Date()) {
       why: `The answer sets your cholesterol goal: under 1.8 is common for one, under 1.4 for the other.${aspirin ? ' Aspirin protects some people and causes bleeding in others, so the reason should be written down.' : ''}` });
   }
   // 4. His home blood pressure since a medicine change: data only he has.
-  const s = bpInsight(canon, now)?.sinceChange;
+  const s = bpInsight(canon, now)?.sinceStatus;
   // Answered once a specialist's review after the change speaks to blood pressure.
   const bpAnswered = s && reviewDay >= s.day && /\b(BP|blood pressure)\b/i.test(reviewText);
   if (s && s.after.n >= 5 && !bpAnswered) {
@@ -184,4 +188,25 @@ export function doctorText(canon = {}, now = new Date()) {
   const L = [`From my own records (Beside), ${fmtDate(melbDay(now), { year: true })}`, '', ...summaryLines(s)];
   if (q.length) L.push('', 'My questions', ...q.map((x, i) => `${i + 1}. ${x.ask}`));
   return L.join('\n');
+}
+
+// His conditions as Leffy reads them. A condition written down while it was
+// being investigated is phrased from where his pathway stands now, and from
+// the newest specialist review in his record, so it cannot go stale.
+export function conditionLines(canon = {}) {
+  const stage = canon.profile?.pathway_stage || '';
+  const reviews = (canon.testResults || []).filter(r => /review|letter/i.test(r.test) && /cardiolog|review/i.test(`${r.test} ${r.lab}`))
+    .sort((a, b) => iso(a.date).localeCompare(iso(b.date)));
+  const review = reviews.pop();
+  const found = review && (String(review.result).match(/\b((?:non-)?obstructive coronary artery disease|coronary artery disease)\b/i) || [])[1];
+  const pastTests = STAGES.indexOf(stage) > STAGES.indexOf('Further tests');
+  return (canon.conditions || []).map(c => {
+    let status = c.status;
+    if (/investigat|query|\?/i.test(`${c.status} ${c.name}`)) {
+      const written = iso(c.updated) || iso(c.since);
+      if (found && iso(review.date) > written) status = `investigated: ${review.test} on ${fmtDate(review.date, { year: true })} found ${found.toLowerCase()}${stage ? `; pathway now "${stage}"` : ''}`;
+      else if (pastTests) status = `${c.status}, written before his pathway reached "${stage}"`;
+    }
+    return `- ${c.name} [${status}] since ${c.since}. ${c.notes}`;
+  });
 }

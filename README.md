@@ -59,6 +59,22 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
   result, a cholesterol re-check against his goal, which kind of care he is
   getting, his blood pressure since a medicine change, and who reviews him.
   "I asked this" hides one. Leffy and the family brief use the same list.
+  It also says, in one line, how his blood pressure has held over the month
+  since his last medicine stop or restart (dose changes count, test-only
+  medicines do not); the Saved screen and the family card use the same line.
+- **Worked out, never stored**: his cholesterol goal comes from the newest
+  result or letter that states one (else 2.0), and the LDL card says whether
+  the last test came before his cholesterol tablet started or went up. A past
+  appointment reads as not booked, and a condition still marked "under
+  investigation" is shown with the test that has since answered it
+  (`public/js/metrics.js`, `public/js/for-doctor.js`).
+- **One quick question a day** (`public/js/quick-checks.js`), each worked out
+  from his record and each answer saved as a `quick-check` note: the
+  appointment result, a cholesterol re-check while his last LDL is stale, the
+  month he started a cholesterol tablet, muscle aches for about 4 weeks after
+  its dose goes up, and when he next sees the heart doctor when nothing is
+  booked. In a week with no check-in, the weekly check-in takes the quick
+  question's place on Today ("Not today" brings the question back).
 - **Kimon's own app (`/me`)**: big text. One small thing a day from the care
   plan, tick tablets, log a symptom any time (red flags show "Call 000"), a
   weekly 5-question body check designed for honest answers, "Tell the family"

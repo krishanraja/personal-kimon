@@ -1,5 +1,24 @@
 # HANDOVER: for the next AI taking over
 
+## 2026-12-03 update
+- The record works its facts out instead of storing them, so they cannot go
+  stale: the LDL goal (newest result or letter, else 2.0), whether a
+  cholesterol tablet is current and started after the last test, a past
+  appointment read as not booked, and conditions phrased against the latest
+  pathway stage (`ldlGoal`, `ldlContext`, `lipidMed`, `conditionLines`).
+- Blood pressure has a month line (`bpMonth`, `monthLine` in
+  `public/js/metrics.js`) used by the Saved screen, Your numbers, For my
+  doctor, Leffy and the family card. Dose changes count as medicine changes.
+- Quick questions gained four derived checks (cholesterol re-check, statin
+  start month, muscle aches after a dose rise, next heart doctor visit), and
+  `todaysSlot` gives the weekly check-in the Today slot in a week without one.
+- Each metric has `askMine`, the first-person question Kimon sends Leffy.
+- No Apps Script change: every answer uses the existing `note` and
+  `medication` actions. The start month is written as the 15th so a time-zone
+  shift in the sheet never moves it into another month.
+- Not done here, waiting on Krish: the one-off correction of the stale cells
+  in the live sheet, and the "Send me your doctor's emails" What's new card.
+
 ## 2026-10-16 update
 - Who is chatting decides how Kimon is named: the family list is Vercel env
   `PEOPLE` (names stay out of the repo), matched by name or nickname; see

@@ -131,7 +131,7 @@ button.j-row:active, a.j-row:active { background: var(--accent-soft); }
 .j-tab[aria-current="page"] { color: var(--accent); }
 
 /* saved */
-.j-saved { height: 168px; padding: 18px 16px; display: grid; grid-template-columns: 56px 1fr; column-gap: 14px; align-content: start; }
+.j-saved { min-height: 168px; flex: none; padding: 18px 16px; display: grid; grid-template-columns: 56px 1fr; column-gap: 14px; align-content: start; }
 .j-saved .seal { width: 56px; height: 56px; border-radius: 50%; background: var(--j-ok); color: #fff; display: grid; place-items: center; }
 .j-saved .seal.wait { background: var(--j-wait); }
 .j-saved .seal svg { width: 30px; height: 30px; stroke-width: 2.6; }

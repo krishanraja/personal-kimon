@@ -4,10 +4,10 @@
 // Each answer says exactly which writes it makes; the app makes them, then
 // saves a "quick-check" note so the question is never asked twice.
 // Pure: no DOM, no network. Browser, server and tests.
-import { noteData, noteSummary, melbDay, TAGS, tabletDays } from './kimon-model.js';
+import { noteData, noteSummary, melbDay, TAGS, tabletDays, liveNotes } from './kimon-model.js';
 import { MED_CATALOG } from './med-catalog.js';
 import { currentMeds, dailyMeds } from './meds-model.js';
-import { bpSeries, fmtDate, parseDate } from './metrics.js';
+import { bpSeries, fmtDate, parseDate, lipidMed, extract } from './metrics.js';
 
 export const QUICK_TAG = 'quick-check';
 const DAY = 86400000;
@@ -181,6 +181,88 @@ export function quickChecks(canon = {}, now = new Date()) {
       });
     }
   }
+  // 6 to 9: his cholesterol medicine and his next check. Worked out from his
+  // list and his results, so each one goes away by itself once the record
+  // has the answer.
+  const lm = lipidMed(canon);
+  const medName = lm ? lm.name.replace(/\s*\(.*?\)\s*/g, ' ').trim() : '';
+  const ago = ts => now.getTime() - new Date(ts).getTime();
+
+  // 6. Muscle aches, for about 4 weeks after the dose went up.
+  if (lm?.doseChange && ago(lm.doseChange.ts) <= 28 * DAY && parseFloat(lm.doseChange.to) > parseFloat(lm.doseChange.from)) {
+    const id = `aches:${lm.name}:${lm.doseChange.to}`;
+    if (!done.has(id)) out.push({
+      id, kind: 'aches', title: medName,
+      q: `Any muscle aches since your ${medName} went up to ${lm.doseChange.to}?`,
+      opts: [
+        { k: 'no', label: 'No aches', writes: [] },
+        { k: 'little', label: 'A little', writes: [] },
+        { k: 'bad', label: 'Yes, quite bad', writes: [], say: 'Thanks. Mention the aches to your GP this week. Your family can see your answer.' },
+      ],
+    });
+  }
+
+  // 7. The cholesterol re-check: his last LDL came before the medicine, or
+  // is more than 8 weeks old. "Booked" asks again in 4 weeks, "Not yet" in 2.
+  if (lm) {
+    const ldl = extract(canon.testResults || []).ldl;
+    const ldlDay = ldl ? isoDay(ldl.date) : '';
+    const start = lm.started || lm.listed;
+    const before = ldlDay && start && ldlDay < start;
+    if (!ldlDay || before || ago(`${ldlDay}T00:00:00Z`) > 56 * DAY) {
+      const id = `ldl-recheck:${ldlDay || 'none'}`;
+      const last = lastAnswer(canon, id);
+      const again = last && ((last.answer === 'notyet' && ago(last.ts) >= 14 * DAY) || (last.answer === 'booked' && ago(last.ts) >= 28 * DAY));
+      if (!last || again) out.push({
+        id, kind: 'cholesterol', title: 'Cholesterol test',
+        q: last?.answer === 'booked' ? 'Has your cholesterol blood test been done yet?'
+          : `Have you booked your cholesterol blood test?${ldlDay ? ` Your last one was on ${fmtDate(ldlDay)}${before ? `, before ${medName.toLowerCase()}` : ''}.` : ''}`,
+        opts: [
+          { k: 'booked', label: last?.answer === 'booked' ? 'Booked, not done yet' : 'Yes, it is booked', writes: [] },
+          { k: 'done', label: 'Done, I have the result', then: 'photo', writes: [] },
+          { k: 'notyet', label: 'Not yet', writes: [] },
+        ],
+      });
+    }
+  }
+
+  // 8. When he started the cholesterol medicine, by month, if nobody has said.
+  if (lm && !lm.started) {
+    const id = `started:${lm.name}`;
+    if (!done.has(id)) {
+      const top = new Date(`${(lm.listed || melbDay(now)).slice(0, 7)}-15T00:00:00Z`);
+      // The 15th stands for the month: a time-zone shift in the sheet can never move it into another month.
+      const months = [0, 1, 2, 3].map(i => new Date(Date.UTC(top.getUTCFullYear(), top.getUTCMonth() - i, 15)));
+      out.push({
+        id, kind: 'medicine', title: medName, grid: true,
+        q: `When did you start ${medName}? The month is enough.`,
+        opts: [
+          ...months.map(d => ({ k: d.toISOString().slice(0, 7), label: d.toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+            writes: [{ action: 'medication', payload: { name: lm.name, started: d.toISOString().slice(0, 10), existing: true } }] })),
+          { k: 'earlier', label: 'Earlier', writes: [] },
+          { k: 'unsure', label: "I'm not sure", writes: [] },
+        ],
+      });
+    }
+  }
+
+  // 9. No appointment ahead: when does he next see a doctor about his heart?
+  // Only once the past appointment's own question is settled.
+  const nextAppt = isoDay(canon.profile?.next_appointment);
+  if (nextAppt && nextAppt < melbDay(now) && !out.some(c => c.kind === 'appointment')) {
+    const id = `next-visit:${nextAppt}`;
+    const last = lastAnswer(canon, id);
+    if (!last || (last.answer === 'unsure' && ago(last.ts) >= 30 * DAY)) out.push({
+      id, kind: 'visit', title: 'Your next check',
+      q: 'When do you next see a doctor about your heart?',
+      opts: [
+        { k: 'month', label: 'Within a month', writes: [] },
+        { k: 'months', label: 'In the next few months', writes: [] },
+        { k: 'ifneeded', label: 'Only if something changes', writes: [] },
+        { k: 'unsure', label: "I'm not sure", writes: [] },
+      ],
+    });
+  }
   return out;
 }
 
@@ -188,7 +270,8 @@ export function quickChecks(canon = {}, now = new Date()) {
 // has already answered one today (Melbourne). Tablets come first: the days
 // in question slip out of the week and out of his memory soonest.
 // The appointment first: it is what the family and his doctor need most.
-const FIRST = { appointment: -1, tablets: 0, medicine: 1, record: 2 };
+// Muscle aches come next: they matter most while the new dose is fresh.
+const FIRST = { appointment: -1, tablets: 0, aches: 0.5, cholesterol: 0.8, medicine: 1, record: 2, visit: 3 };
 export function todaysQuestion(canon = {}, now = new Date()) {
   const today = melbDay(now);
   if ((canon.notes || []).some(n => n.tag === QUICK_TAG && n.by === 'Kimon' && melbDay(n.tsUTC) === today)) return null;
@@ -199,4 +282,29 @@ export function todaysQuestion(canon = {}, now = new Date()) {
 // The note that records his answer. Plain words first, for the family feed.
 export function quickNote(check, opt) {
   return { tag: QUICK_TAG, summary: `QUICK CHECK: ${check.q} ${opt.label}`, data: { id: check.id, answer: opt.k } };
+}
+
+// The weekly check-in: due on any day of a Monday-to-Sunday week (Melbourne)
+// in which Kimon has not done one himself.
+export function weekStart(now = new Date()) {
+  const today = melbDay(now);
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+export function checkInDue(canon = {}, now = new Date()) {
+  const from = weekStart(now);
+  return !liveNotes(canon.notes || []).some(n => n.tag === TAGS.check && n.by === 'Kimon' && melbDay(n.tsUTC) >= from);
+}
+
+// Today's one extra thing, after his reading and tablets. In a week with no
+// check-in, the check-in takes the quick question's place until he does it
+// (or says "Not today"). A check-in done today is today's one thing.
+export function todaysSlot(canon = {}, now = new Date(), { checkSkipped = false, quickSkipped = false } = {}) {
+  if (!checkSkipped && checkInDue(canon, now)) return { kind: 'checkin' };
+  const today = melbDay(now);
+  if (liveNotes(canon.notes || []).some(n => n.tag === TAGS.check && n.by === 'Kimon' && melbDay(n.tsUTC) === today)) return null;
+  if (quickSkipped) return null;
+  const check = todaysQuestion(canon, now);
+  return check ? { kind: 'quick', check } : null;
 }

@@ -1,6 +1,6 @@
 // His record: a hub (where things are, what's next) with one-screen spokes.
 // Everything the user sees is derived from the sheet canon; nothing is mocked.
-import { extract, resultCards, situation, fmtDate, daysUntil, STAGES, LIPID_EXTRAS, REF_URLS } from './metrics.js';
+import { extract, resultCards, situation, fmtDate, daysUntil, STAGES, LIPID_EXTRAS, REF_URLS, ldlContext } from './metrics.js';
 import { plainTask, taskGroup, taskHow, taskStatus, groupsFor, historyEvents } from './record-model.js';
 
 let ctx, root, view = 'home', resultIdx = 0, todoGroup = null, qPage = 0, hPage = 0;
@@ -56,24 +56,27 @@ function home(canon) {
   const qs = canon.questions || [];
   const answered = qs.filter(q => q.status === 'answered').length;
   const lastEvent = [...(canon.notes || []).map(n => n.tsUTC), ...(canon.checkins || []).map(c => c.tsUTC)].sort().pop();
-  const cards = resultCards(m).filter(c => !c.missing).slice(0, 2);
+  const ldl = ldlContext(canon, m);
+  const cards = resultCards(m, { ldl }).filter(c => !c.missing).slice(0, 2);
   const d = st.appt ? daysUntil(st.appt) : null;
-  const apptLine = st.appt
-    ? (d > 0 ? `Cardiology in ${d} day${d === 1 ? '' : 's'} · ${fmtDate(st.appt)}` : d === 0 ? 'Cardiology appointment today' : `Appointment was ${fmtDate(st.appt)}`)
-    : 'Appointment not booked yet';
+  // A date that has passed is not a booking: it reads as not booked.
+  const booked = st.appt && d !== null && d >= 0;
+  const apptLine = booked
+    ? (d > 0 ? `Cardiology in ${d} day${d === 1 ? '' : 's'} · ${fmtDate(st.appt)}` : 'Cardiology appointment today')
+    : st.appt ? `No appointment booked · last ${fmtDate(st.appt)}` : 'Appointment not booked yet';
 
   root.innerHTML = `
     <div class="rec-home fit">
       <section class="sit">
         <p class="kicker">Where things are</p>
-        <p class="sit-line">${esc(situation({ m, medications: canon.medications, notes: canon.notes }))}</p>
+        <p class="sit-line">${esc(situation({ m, medications: canon.medications, notes: canon.notes, ldl }))}</p>
       </section>
 
       <button class="path" data-stage aria-label="Update where things are">
         <div class="stepper" aria-hidden="true">${STAGES.map((_, k) => `<i class="${k < st.i ? 'done' : k === st.i ? 'now' : ''}"></i>`).join('')}</div>
         <div class="path-row">
           <span><b>${esc(STAGES[st.i])}</b>${st.assumed ? ' <em>tap to confirm</em>' : ''}</span>
-          <span class="${st.appt ? '' : 'warn-text'}">${esc(apptLine)}</span>
+          <span class="${booked ? '' : 'warn-text'}">${esc(apptLine)}</span>
         </div>
       </button>
 
@@ -178,7 +181,7 @@ function extraFor(c, m) {
 
 function resultsView(canon) {
   const m = extract(canon.testResults);
-  const cards = resultCards(m);
+  const cards = resultCards(m, { ldl: ldlContext(canon, m) });
   if (!cards.length) {
     root.innerHTML = spokeHead('Results') + `<article class="card"><div class="fit"><h3>No results on file yet</h3></div></article>`;
     root.querySelector('[data-back]').onclick = () => go('home');
@@ -196,9 +199,9 @@ function resultsView(canon) {
       <p class="kicker">${esc(c.def.label)}</p>
       <div class="mhead"><b class="mval">${fmtNum(c.value)}</b><span class="munit">${esc(c.def.unit)}</span><i class="chip ${c.tone}">${esc(c.verdict)}</i></div>
       ${bar(c.def, c.value)}
-      <p>${esc(c.def.meaning(c.value))}</p>
+      <p>${esc(c.def.meaning(c.value, c.ctx))}</p>
       ${extraFor(c, m)}
-      <p class="why drop">${esc(c.def.why)}</p>`;
+      <p class="why drop">${esc(typeof c.def.why === 'function' ? c.def.why(c.ctx) : c.def.why)}</p>`;
   const foot = `<div class="mfoot"><button class="pill" data-ask>Ask about this</button><button class="pill" data-photo>+ Photo</button><span class="meta">${src}${c.def.ref ? ` · <a href="${esc(REF_URLS[c.def.ref] || '#')}" target="_blank" rel="noopener">evidence</a>` : ''}</span></div>`;
 
   root.innerHTML = spokeHead('Results') + `
@@ -207,7 +210,11 @@ function resultsView(canon) {
   root.querySelector('[data-back]').onclick = () => go('home');
   root.querySelectorAll('.chipnav [data-k]').forEach(b => b.onclick = () => { resultIdx = +b.dataset.k; render(); });
   root.querySelector('[data-photo]').onclick = () => ctx.addPhoto();
-  root.querySelector('[data-ask]').onclick = () => ctx.openAsk(c.missing ? 'He has never had a blood pressure reading on file. How should we get one, and what would worry you?' : c.def.ask(fmtNum(c.value)));
+  // Kimon asks in his own words; the family asks about him.
+  const mine = !!ctx.me?.().kimon;
+  root.querySelector('[data-ask]').onclick = () => ctx.openAsk(c.missing
+    ? (mine ? c.def.missing.askMine : c.def.missing.ask)
+    : (mine && c.def.askMine ? c.def.askMine : c.def.ask)(fmtNum(c.value), c.ctx));
   swipe(root.querySelector('.mcard'), d => { resultIdx = Math.max(0, Math.min(cards.length - 1, resultIdx + d)); render(); });
 }
 

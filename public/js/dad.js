@@ -1,7 +1,7 @@
 // The family's view of Kimon: monitor what he logs, nudge him, and set his
 // care plan (habits, tablets). Reads and writes the same sheet he uses.
 import { monitor, readPlan, HABIT_IDEAS, TAGS, melbDay, removalNote, liveNotes } from './kimon-model.js';
-import { fmtDate } from './metrics.js';
+import { fmtDate, monthLine, changeWords } from './metrics.js';
 import { openSheet } from './record.js';
 import { currentMeds, medLine } from './meds-model.js';
 import { MED_CATALOG, MED_WHEN, strengthsOf } from './med-catalog.js';
@@ -30,6 +30,9 @@ function ago(ts) {
   return d === t ? 'today' : d === y ? 'yesterday' : fmtDate(d);
 }
 
+// The month line already names this change: say it once.
+const sameChange = (month, c) => !!month?.since && month.since.name === c.name && month.since.day === c.day;
+
 function home(canon) {
   const m = monitor(canon);
   const plan = readPlan(canon.profile);
@@ -47,7 +50,8 @@ function home(canon) {
       <button class="pill" data-ask>Ask what to do</button></section>` : ''}
     ${m.bp ? `<section class="card dad-bp"><p class="kicker">Blood pressure · ${m.bp.readToday ? 'read today' : `last ${esc(ago(m.bp.latest.at))}`}</p>
       <p><b>${m.bp.latest.sys}/${m.bp.latest.dia}</b> latest${m.bp.week ? ` · <b>${m.bp.week.sys}/${m.bp.week.dia}</b> 7-day average` : ''}${m.bp.streak >= 2 ? ` · ${m.bp.streak} days in a row` : ''}</p>
-      ${m.bp.sinceChange ? `<p class="soft">Since ${esc(m.bp.sinceChange.name)} was ${m.bp.sinceChange.what} on ${esc(fmtDate(m.bp.sinceChange.day))}: ${m.bp.sinceChange.after.n} reading${m.bp.sinceChange.after.n === 1 ? '' : 's'}, average ${m.bp.sinceChange.after.sys}/${m.bp.sinceChange.after.dia}</p>` : ''}</section>` : ''}
+      ${m.bp.month ? `<p class="soft">${esc(monthLine(m.bp.month, ''))}</p>` : ''}
+      ${m.bp.sinceChange && !sameChange(m.bp.month, m.bp.sinceChange) ? `<p class="soft">Since ${esc(changeWords(m.bp.sinceChange))} on ${esc(fmtDate(m.bp.sinceChange.day))}: ${m.bp.sinceChange.after.n} reading${m.bp.sinceChange.after.n === 1 ? '' : 's'}, average ${m.bp.sinceChange.after.sys}/${m.bp.sinceChange.after.dia}</p>` : ''}</section>` : ''}
     <div class="dad-stats">
       ${m.bp ? `<div class="stat"><b>${m.bp.daysThisWeek}<small>/7</small></b><span>days with a reading</span></div>` : ''}
       ${m.habitDays || !m.bp ? `<div class="stat"><b>${m.habitDays}<small>/7</small></b><span>days he did his one thing</span></div>` : ''}

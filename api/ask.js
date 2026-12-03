@@ -11,11 +11,11 @@ import { replyStream } from '../lib/reply-stream.js';
 import { RESULTS_RULES, cleanResults, imageBlock, checkImage } from '../lib/photo.js';
 import { triage, maxLevel, LEVELS, CONTACTS, CONTACTS_SELF } from '../public/js/triage.js';
 import { bank, bankText, facts, factNote, FACT_TOPICS } from '../public/js/knowledge-bank.js';
-import { nextQuestions, doctorSummary, summaryLines } from '../public/js/for-doctor.js';
+import { nextQuestions, doctorSummary, summaryLines, conditionLines } from '../public/js/for-doctor.js';
 import { melbDay, liveNotes } from '../public/js/kimon-model.js';
 import { medsContext } from '../public/js/meds-model.js';
 import { MED_CATALOG, strengthsOf } from '../public/js/med-catalog.js';
-import { liveResults } from '../public/js/metrics.js';
+import { liveResults, isoDay } from '../public/js/metrics.js';
 import { person } from '../public/js/people.js';
 import { roster } from '../lib/people.js';
 
@@ -48,7 +48,7 @@ export function patientContext(canon) {
   if (!canon) return 'His live record could not be loaded right now. Answer from the evidence corpus and say that his record was unavailable.';
   const profile = Object.entries(canon.profile || {})
     .filter(([k]) => !PII_KEYS.test(k) && k !== 'care_plan')
-    .map(([k, v]) => `${k}: ${v}`).join('\n');
+    .map(([k, v]) => `${k}: ${v}${k === 'next_appointment' && isoDay(v) && isoDay(v) < melbDay(new Date()) ? ' (this date has passed; no new appointment is booked)' : ''}`).join('\n');
   const rows = (arr, n, fn) => (arr || []).slice(-n).map(fn).join('\n') || '(none recorded)';
   const routine = /^(nudge-seen|habit|meds-taken|fact|concern)$/;
   let habits = '(default plan)';
@@ -58,7 +58,7 @@ export function patientContext(canon) {
     medsContext(canon),
     '## Profile', profile || '(none)',
     '## Daily habits the family set', habits.slice(0, 600),
-    '## Conditions', rows(canon.conditions, 30, c => `- ${c.name} [${c.status}] since ${c.since}. ${c.notes}`),
+    '## Conditions (status phrased from where his pathway stands now and the newest specialist review)', conditionLines(canon).slice(-30).join('\n') || '(none recorded)',
     '## Test results (blood pressure readings are in the knowledge bank)', rows(labs, 60, t => `- ${t.date} ${t.test}: ${t.result}${t.notes ? ' (' + t.notes + ')' : ''}`),
     '## Recent check-ins (oldest first)', rows(canon.checkins, 8, c => `- ${c.tsMelb}: chest=${c.chest} breath=${c.breath} walking=${c.walking} energy=${c.energy} tablets=${c.tablets} mood=${c.mood} -> ${c.verdict}. ${c.notes}`),
     '## Recent logs and notes (oldest first)', rows((canon.notes || []).filter(n => n.by !== 'claude-test' && !routine.test(n.tag)), 20, n => `- ${String(n.tsUTC).slice(0, 10)} [${n.tag}] by ${n.by}: ${String(n.text).replace(/\n(RID|DATA):[\s\S]*$/, '')}`),

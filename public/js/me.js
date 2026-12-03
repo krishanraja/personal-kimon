@@ -4,13 +4,13 @@
 // thing of him: one primary button, just above the tabs.
 import { canRecord, startRecording, transcribeBlob, fmtTime } from './recorder.js';
 import { pickPhoto, shrink } from './photo.js';
-import { fmtDate, bpSeries, bpInsight, daysUntil } from './metrics.js';
+import { fmtDate, bpSeries, bpInsight, daysUntil, monthLine, changeWords } from './metrics.js';
 import { triage } from './triage.js';
 import { removalNote, liveNotes, REMOVABLE } from './kimon-model.js';
 import { SYMPTOMS, WHEN, SEVERITY, BODY_CHECK, TAGS, symptomLevel, checkLevel, noteText, melbDay, pendingNudge, tabletDays } from './kimon-model.js';
 import { currentMeds, dailyMeds, medLine, needsCheck, CONFIRM_TAG, MED_CHECK_TAG } from './meds-model.js';
 import { createOutbox, newOpId } from './outbox.js';
-import { todaysQuestion, quickNote } from './quick-checks.js';
+import { todaysQuestion, todaysSlot, quickNote } from './quick-checks.js';
 import { doctorSummary, nextQuestions, doctorText, apptLine, ASKED_TAG, RESULT_TAG } from './for-doctor.js';
 import { showWhatsNew } from './whats-new.js';
 import { leffySvg } from './leffy.js';
@@ -258,14 +258,15 @@ function todayScreen() {
         : `<span>${left ? `${left} thing${left === 1 ? '' : 's'} left` : 'All done today'}</span>`;
 
   // The one thing to do now.
-  let act;
+  let act, slot;
   if (s.waiting.length) act = primary(`Send ${s.waiting.length === 1 ? 'it' : 'them'} now`, 'send', 'data-flush');
   else if (!r) act = primary("Add today's reading", 'plus', 'data-add');
   else if (s.toTick && !s.took) act = primary("I took today's tablets", 'check', 'data-took');
   // A document he forwarded by email, read and waiting for him to check.
   else if (s.doc) act = primary('Check your document', 'doc', 'data-doc');
-  // Today's things done: a few one-tap questions, if any, and not skipped today.
-  else if (quickDue()) act = primary('One quick question', 'q', 'data-quick');
+  // Today's things done: the weekly check-in in a week without one, else
+  // one quick question, if any, and not skipped today.
+  else if ((slot = todaySlot())) act = slot.kind === 'checkin' ? primary('Weekly check-in', 'body', 'data-checkin') : primary('One quick question', 'q', 'data-quick');
   else act = primary('Add another reading', 'plus', 'data-add');
 
   const d = new Date();
@@ -285,6 +286,7 @@ function todayScreen() {
   });
   on('[data-add]', () => bpEntry());
   on('[data-quick]', () => quickFlow());
+  on('[data-checkin]', () => bodyCheck({ from: 'today' }));
   on('[data-doc]', () => { const d = s.doc; reviewRead(d, { readId: d.id, inbox: { id: d.id } }); });
   on('[data-readings]', () => readingsScreen(() => todayScreen()));
   // The row and the button both tick: one shared guard, so a double tap
@@ -399,10 +401,13 @@ function savedScreen(p, st) {
   const b = bpInsight(canon || {});
   const appt = canon?.profile?.next_appointment, inDays = appt ? daysUntil(appt) : null;
   const sofar = !b ? '' : b.streak >= 2 ? `${b.streak} days in a row. ` : `${b.count} reading${b.count === 1 ? '' : 's'} so far. `;
-  const avg = b?.week && b.week.n >= 3 ? `Your 7-day average is ${b.week.sys}/${b.week.dia}. ` : '';
-  const next = inDays !== null && inDays >= 0 && inDays <= 14 ? (inDays === 0 ? 'Your appointment is today.' : `Your appointment is in ${inDays} day${inDays === 1 ? '' : 's'}.`) : '';
   // A very high or low reading gets the same red-flag rules as everything else.
   const level = triage(`BP ${p.sys}/${p.dia}`).level;
+  const flagged = level === 'emergency' || level === 'urgent';
+  // His month in one line where there is a month to tell (not beside a red
+  // flag, which needs the room); else the week.
+  const avg = b?.month && !flagged ? `${monthLine(b.month, 'Your')} ` : b?.week && b.week.n >= 3 ? `Your 7-day average is ${b.week.sys}/${b.week.dia}. ` : '';
+  const next = inDays !== null && inDays >= 0 && inDays <= 14 ? (inDays === 0 ? 'Your appointment is today.' : `Your appointment is in ${inDays} day${inDays === 1 ? '' : 's'}.`) : '';
   const msg = ok ? `Saved for your family and Leffy. ${sofar}${avg}${next}`.trim()
     : st === 'auth' ? 'Kept on this phone. Log in again and it sends by itself.'
       : st === 'unsafe' ? 'Not saved, and this phone could not keep a copy. Keep the app open and tap Try again.'
@@ -565,11 +570,16 @@ function doctorScreen(page = 0, perPage = null) {
 function doctorNumbers() {
   const s = doctorSummary(canon || {});
   const rows = [
-    s.bp && ['Blood pressure at home', `${s.bp.sys}/${s.bp.dia} average`, `${s.bp.n} readings on ${s.bp.days} days since ${fmtDate(s.bp.from)}`],
-    s.sinceChange && s.sinceChange.before && [`Since ${String(s.sinceChange.name).replace(/\s*\(.*?\)/, '')} stopped`, `${s.sinceChange.after.sys}/${s.sinceChange.after.dia} average`, `${s.sinceChange.after.n} readings${s.sinceChange.before ? `, ${s.sinceChange.before.sys}/${s.sinceChange.before.dia} before` : ''}`],
+    // His month, where there is one, is his blood pressure row: one row, the
+    // most said. The share text keeps every line.
+    s.month ? ['Blood pressure at home', `${s.month.sys}/${s.month.dia} ${s.month.held ? 'held' : 'average'}`, `${s.month.weeks} weeks${s.month.since ? ` since ${String(s.month.since.name).replace(/\s*\(.*?\)/, '').toLowerCase()} ${s.month.since.what === 'stopped' ? 'stopped' : 'started again'}` : ''} · ${s.month.n} readings`]
+      : s.bp && ['Blood pressure at home', `${s.bp.sys}/${s.bp.dia} average`, `${s.bp.n} readings on ${s.bp.days} days since ${fmtDate(s.bp.from)}`],
+    !s.month && s.sinceChange && s.sinceChange.before && [`Since ${changeWords(s.sinceChange, String(s.sinceChange.name).replace(/\s*\(.*?\)/, ''))}`, `${s.sinceChange.after.sys}/${s.sinceChange.after.dia} average`, `${s.sinceChange.after.n} readings${s.sinceChange.before ? `, ${s.sinceChange.before.sys}/${s.sinceChange.before.dia} before` : ''}`],
     s.tablets && ['Daily tablets', `${s.tablets.yes} of ${s.tablets.of} days`, `ticked since ${fmtDate(s.tablets.from)}`],
     s.checks.length && ['Weekly check-in', s.checks[s.checks.length - 1].clear ? 'No symptoms' : 'Something noted', `last on ${fmtDate(s.checks[s.checks.length - 1].day)}`],
-    ['Appointment', apptLine(s.appt).replace(/\.$/, ''), ''],
+    s.appt && s.appt.status !== 'upcoming' && s.appt.status !== 'moved'
+      ? ['Appointment', 'None booked', `Last on ${fmtDate(s.appt.date)}${s.appt.status === 'results-in' ? ', results in your record' : ''}`]
+      : ['Appointment', apptLine(s.appt).replace(/\.$/, ''), ''],
   ].filter(Boolean);
   frame({
     eyebrow: 'What your doctor gets', title: 'Your numbers', tabId: 'health', back: () => doctorScreen(),
@@ -758,12 +768,18 @@ function quickDue() {
   if (recordState() === 'none' || store.get('quickSkip', '') === today()) return null;
   return todaysQuestion(canon || {});
 }
+// The check-in in a week without one, else the quick question (quick-checks.js).
+function todaySlot() {
+  if (recordState() === 'none') return null;
+  return todaysSlot(canon || {}, new Date(), { checkSkipped: store.get('checkSkip', '') === today(), quickSkipped: store.get('quickSkip', '') === today() });
+}
 function applyLocal(action, p) {
   canon ||= {};
   if (action === 'medication') {
     const list = (canon.medications ||= []);
     const row = list.find(r => r.name === p.name);
-    if (row) Object.assign(row, { frequency: p.frequency, status: p.status, updated: today() });
+    // Only the fields this write carries: a start month alone keeps the rest.
+    if (row) Object.assign(row, Object.fromEntries(['dose', 'frequency', 'started', 'status'].filter(k => p[k] !== undefined).map(k => [k, p[k]])), { updated: today() });
     else list.push({ name: p.name, dose: p.dose || '', frequency: p.frequency || '', status: p.status, source: 'app', updated: today() });
   }
   if (action === 'gap') { const g = (canon.gaps || []).find(x => x.id === p.id); if (g) g.status = p.status; }
@@ -778,7 +794,9 @@ function quickFlow() {
   if (!c) return todayScreen();
   frame({
     eyebrow: "Today's quick question", title: c.title, tabId: 'today',
-    body: `<p class="j-q">${esc(c.q)}</p><div class="j-opts">${c.opts.map(o => `<button class="j-opt" data-o="${esc(o.k)}"><span class="j-dot"></span>${esc(o.label)}</button>`).join('')}</div>`,
+    body: c.grid
+      ? `<p class="j-q">${esc(c.q)}</p><div class="j-grid">${c.opts.map(o => `<button class="j-opt" data-o="${esc(o.k)}">${esc(o.label)}</button>`).join('')}</div>`
+      : `<p class="j-q">${esc(c.q)}</p><div class="j-opts">${c.opts.map(o => `<button class="j-opt" data-o="${esc(o.k)}"><span class="j-dot"></span>${esc(o.label)}</button>`).join('')}</div>`,
     act: link('Skip for now', 'data-skip'),
   });
   on('[data-skip]', () => { store.set('quickSkip', today()); todayScreen(); });
@@ -798,7 +816,7 @@ function quickFlow() {
     // "I have the results": straight to the photo, so the result is in his record.
     if (o.then === 'photo') return resultsNext(st);
     todayScreen();
-    toast(st === 'saved' ? 'Thanks. Your family and Leffy can see it.' : 'Thanks. Waiting to send.');
+    toast(o.say || (st === 'saved' ? 'Thanks. Your family and Leffy can see it.' : 'Thanks. Waiting to send.'), o.say ? 6000 : 3200);
   });
 }
 
@@ -924,16 +942,20 @@ function result(level, saving = null) {
 }
 
 /* ---------- weekly body check ---------- */
-function bodyCheck() {
+// from 'today': started from Today's slot, so back returns there and the
+// first question offers "Not today".
+function bodyCheck({ from = 'health' } = {}) {
   const answers = {}; let i = 0;
   const step = () => {
     const q = BODY_CHECK[i];
     frame({
-      eyebrow: `Question ${i + 1} of ${BODY_CHECK.length}`, title: 'Check-in', tabId: 'health',
-      back: () => (i === 0 ? feelingScreen() : (i--, step())),
+      eyebrow: `Question ${i + 1} of ${BODY_CHECK.length}`, title: 'Check-in', tabId: from === 'today' ? 'today' : 'health',
+      back: () => (i === 0 ? (from === 'today' ? todayScreen() : feelingScreen()) : (i--, step())),
+      act: from === 'today' && i === 0 ? link('Not today', 'data-notnow') : '',
       body: `<p class="j-note">Question ${i + 1} of ${BODY_CHECK.length} · last 7 days</p><p class="j-q">${esc(q.q)}</p>
         <div class="j-opts">${q.opts.map(([v, l]) => `<button class="j-opt" data-a="${v}"><span class="j-dot"></span>${esc(l)}</button>`).join('')}<button class="j-opt" data-a="unsure"><span class="j-dot"></span>Not sure</button></div>`,
     });
+    on('[data-notnow]', () => { store.set('checkSkip', today()); todayScreen(); });
     onAll('[data-a]', async b => {
       answers[q.id] = b.dataset.a; navigator.vibrate?.(10);
       if (++i < BODY_CHECK.length) return step();

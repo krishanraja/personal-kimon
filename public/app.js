@@ -2,7 +2,7 @@ import { CONTACTS } from '/js/triage.js';
 import { newOpId } from '/js/outbox.js';
 import { currentMeds, medLine } from '/js/meds-model.js';
 import { mountRecord, refreshRecord, recordHome, openSheet } from '/js/record.js';
-import { extract, resultCards, situation, fmtDate, STAGES } from '/js/metrics.js';
+import { extract, resultCards, situation, fmtDate, STAGES, ldlContext } from '/js/metrics.js';
 import { plainTask } from '/js/record-model.js';
 import { mountDad, refreshDad, dadHome } from '/js/dad.js';
 import { resultsText } from '/js/speech.js';
@@ -437,18 +437,19 @@ function briefText() {
   const m = extract(c.testResults);
   const L = ['SUMMARY FOR HIS DOCTOR (prepared by family from his reports and our notes)',
     `Prepared ${fmtDate(new Date().toISOString(), { year: true })}`, ''];
-  const sit = situation({ m, medications: c.medications, notes: c.notes });
+  const ldl = ldlContext(c, m);
+  const sit = situation({ m, medications: c.medications, notes: c.notes, ldl });
   if (sit) L.push(sit, '');
   if (p.age) L.push(`Age ${p.age}${p.sex ? ', ' + p.sex : ''}`);
   L.push(`Where things are: ${p.pathway_stage || 'Referred to cardiology (unconfirmed)'}. ${apptLine(appointment(c))}`);
-  const rc = resultCards(m);
+  const rc = resultCards(m, { ldl });
   if (rc.length) {
     L.push('', 'KEY RESULTS');
     for (const r of rc) {
       if (r.missing) { L.push(`- ${r.def.label}: not measured`); continue; }
       let line = `- ${r.def.label}: ${r.value}${r.def.unit ? ' ' + r.def.unit : ''} (${r.verdict.toLowerCase()}), ${fmtDate(r.hit.date, { year: true })}`;
       if (r.key === 'cac' && r.hit.vessels) line += `. ${Object.entries(r.hit.vessels).map(([k, v]) => `${k} ${v}`).join(', ')}${r.hit.percentile ? `; ${r.hit.percentile} percentile` : ''}`;
-      if (r.key === 'ldl') line += `. Total ${m.total?.value ?? '?'}, non-HDL ${m.nonhdl?.value ?? '?'}, trig ${m.trig?.value ?? '?'}, HDL ${m.hdl?.value ?? '?'}`;
+      if (r.key === 'ldl') line += `. Goal under ${ldl.target}. Total ${m.total?.value ?? '?'}, non-HDL ${m.nonhdl?.value ?? '?'}, trig ${m.trig?.value ?? '?'}, HDL ${m.hdl?.value ?? '?'}`;
       L.push(line);
     }
   }

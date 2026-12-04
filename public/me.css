@@ -462,3 +462,24 @@ button.j-card.j-row { width: 100%; }
 .j-rows { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .j-rows > .deck-pager { margin-top: auto; padding: 6px 10px; }
 .j-rows > .j-row { flex: none; }
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .j-keys { grid-template-columns: repeat(6, 1fr); }
+  .j-fields { height: 84px; }
+}
+/* A narrow phone: row icons step aside so the words keep one line. */
+@media (max-width: 359px) {
+  .j-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .j-row > .j-ic { display: none; }
+  .j-row + .j-row::before { left: 16px; }
+}
+.j-chip { min-width: 84px; }
+.j-nums { height: auto; min-height: var(--row); padding-top: 8px; padding-bottom: 8px; }
+.j-nums small { white-space: normal; overflow: visible; }
+.j-meds .j-row { height: auto; min-height: var(--mrow); }
+.j-meds .j-tx b, .j-meds .j-row .j-tx b { display: block; -webkit-line-clamp: none; }
+@media (max-width: 359px) { .j-meds .j-row { grid-template-columns: minmax(0, 1fr) 16px; } }
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .j-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .j-grid .j-opt { min-height: 52px; }
+  .j-grid .j-opt.wide { grid-column: span 2; }
+}

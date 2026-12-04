@@ -25,7 +25,15 @@ const ONLY = arg('--only');
 export const SIZES = (arg('--sizes') || '320x640,390x844,412x915,844x390,1280x800,1440x900,1920x1080').split(',').map(s => s.split('x').map(Number));
 
 /* ---------- the states ---------- */
-const tap = async (p, sel) => { await p.locator(sel).first().click(); await p.waitForTimeout(350); };
+// A target on a later deck page: turn the deck with Next until it shows.
+const tap = async (p, sel) => {
+  for (let i = 0; i < 6 && !(await p.locator(sel).first().isVisible().catch(() => false)); i++) {
+    const next = p.locator('[data-deck-next]:not([disabled])').first();
+    if (!(await next.isVisible().catch(() => false))) break;
+    await next.click(); await p.waitForTimeout(150);
+  }
+  await p.locator(sel).first().click(); await p.waitForTimeout(350);
+};
 const meTab = async (p, id) => tap(p, `[data-tab="${id}"]`);
 export const STATES = [
   // Kimon's app

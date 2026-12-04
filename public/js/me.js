@@ -606,7 +606,7 @@ function healthScreen() {
       <path d="${line('sys')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
       <path d="${line('dia')}" fill="none" stroke="var(--j-dia)" stroke-width="2" stroke-linejoin="round"/>
       ${dots('sys', 'var(--accent)')}${dots('dia', 'var(--j-dia)')}${xl}</svg>
-      <div class="j-legend"><span><i style="background:var(--accent)"></i>Top</span><span><i style="background:var(--j-dia)"></i>Bottom</span><span><i class="avg"></i>Your average ${avg('sys')}/${avg('dia')}</span></div>`;
+      <div class="j-legend"><span><i style="background:var(--accent)"></i>Top</span><span><i style="background:var(--j-dia)"></i>Bottom</span><span><i class="avg"></i>Average ${avg('sys')}/${avg('dia')}</span></div>`;
   }
   const lastCheck = (canon?.notes || []).filter(n => n.tag === TAGS.check).map(n => n.tsUTC).sort().pop();
   const checkDue = !lastCheck || Date.now() - new Date(lastCheck).getTime() > 6 * 86400000;
@@ -619,11 +619,11 @@ function healthScreen() {
     body: `<section class="j-card j-chart tap" data-readings role="button" tabindex="0" aria-label="Blood pressure, last 30 days. Open all ${all.length} readings">
         <div class="j-chart-h"><b>Blood pressure</b><span>${all.length ? `All ${all.length} readings` : 'Last 30 days'}${ic('chev', 's16')}</span></div>${chart}</section>
       <section class="j-card j-page j-rows" data-deck>
+        <button class="j-row short" data-feel><span class="j-ic unsure">${ic('body', 's20')}</span><span class="j-tx"><b>How I'm feeling</b><small>${checkDue ? 'Check-in due · or note a symptom' : 'Check-in or a symptom'}</small></span>${ic('chev', 's16 chev')}</button>
         ${canon && recordState() !== 'none' && picture(canon, new Date(), { whose: 'kimon' }).items.length ? `<button class="j-row short" data-picture><span class="j-ic bp">${ic('trend', 's20')}</span><span class="j-tx"><b>Your picture</b><small>What your record adds up to</small></span>${ic('chev', 's16 chev')}</button>` : ''}
         <button class="j-row short" data-doctor><span class="j-ic bp">${ic('doctor', 's20')}</span><span class="j-tx"><b>For my doctor</b><small>${nq ? `${nq} question${nq === 1 ? '' : 's'} to ask, and your numbers` : 'Your numbers on one page'}</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row short" data-letters><span class="j-ic bp">${ic('doc', 's20')}</span><span class="j-tx"><b>Letters and results</b><small>${esc(docLine)}</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row short" data-photo><span class="j-ic tabl">${ic('cam', 's20')}</span><span class="j-tx"><b>Photo of a result</b><small>Test, scan, letter or monitor</small></span>${ic('chev', 's16 chev')}</button>
-        <button class="j-row short" data-feel><span class="j-ic unsure">${ic('body', 's20')}</span><span class="j-tx"><b>How I'm feeling</b><small>${checkDue ? 'Check-in due · or note a symptom' : 'Check-in or a symptom'}</small></span>${ic('chev', 's16 chev')}</button>
         <a class="j-row short" href="/?full=1"><span class="j-ic fam">${ic('record', 's20')}</span><span class="j-tx"><b>Full record and Leffy</b><small>Results, questions, chat</small></span>${ic('chev', 's16 chev')}</a>
       </section>`,
   });

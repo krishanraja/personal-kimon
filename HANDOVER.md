@@ -1,5 +1,30 @@
 # HANDOVER: for the next AI taking over
 
+## 2026-12-04 update
+- Kimon said he saw no updates after the 17 Nov cardiologist letter was
+  imported on 23 Nov. The letter was in his record, but none of his own
+  screens listed letters or results. Health now has "Letters and results"
+  (`documents()` in `public/js/record-model.js`, screens in `public/js/me.js`).
+- Today shows "New in your record" once per document someone else filed
+  (`newDocument`); the seen list is `kimon.me.seenDocs` in localStorage.
+- A stale copy (no load this session, copy over a day old) shows "Last
+  updated <date> · tap to refresh" on Today and Health. A retry that fails
+  writes one `load-failed` note per failure with the error kind only
+  (`loadFailure` in `public/js/kimon-model.js`). Those notes are left out of
+  `weeklyKimonEntries`, the family history and Leffy's context. Look for them
+  at the next check-up: they say whether his phone fails to load the record.
+- "Ask Leffy about this" hands the question over in this tab's
+  sessionStorage (`handAsk`/`takeAsk` in `public/js/handoff.js`) and opens
+  `/?full=1&leffy=1`; `kimonLeffy` asks it once. The address never carries a
+  question: a link must not be able to ask Leffy anything as Kimon.
+- A letter (`doc-*` rows) takes a read only when the read is a letter's
+  (source `pdf`), names the letter, or most of its tests are the letter's; a
+  photo or emailed document keeps its own read. Day gaps are real days.
+- Load-failed notes never count as the family's "last seen" (`monitor`) or
+  "latest update" (`latestUpdate`).
+- The Health chart now shares its room with five rows (floor 126px).
+- No Apps Script change, no sheet writes from this session, nothing sent.
+
 ## 2026-12-03 update
 - The record works its facts out instead of storing them, so they cannot go
   stale: the LDL goal (newest result or letter, else 2.0), whether a

@@ -6,7 +6,9 @@ import { canRecord, startRecording, transcribeBlob, fmtTime } from './recorder.j
 import { pickPhoto, shrink } from './photo.js';
 import { fmtDate, bpSeries, bpInsight, daysUntil, monthLine, changeWords } from './metrics.js';
 import { triage } from './triage.js';
-import { removalNote, liveNotes, REMOVABLE } from './kimon-model.js';
+import { removalNote, liveNotes, REMOVABLE, loadFailure, staleCopy, APP_TAGS } from './kimon-model.js';
+import { documents, newDocument, docAsk, docShareText, sentences } from './record-model.js';
+import { handAsk } from './handoff.js';
 import { SYMPTOMS, WHEN, SEVERITY, BODY_CHECK, TAGS, symptomLevel, checkLevel, noteText, melbDay, pendingNudge, tabletDays } from './kimon-model.js';
 import { currentMeds, dailyMeds, medLine, needsCheck, CONFIRM_TAG, MED_CHECK_TAG } from './meds-model.js';
 import { createOutbox, newOpId } from './outbox.js';
@@ -41,23 +43,49 @@ for (const it of store.get('queue', [])) outbox.pending().some(x => x.payload ==
 store.set('queue', []);
 
 /* ---------- data ---------- */
+// Returns '' when the record loaded, else the kind of error (no text).
 async function load() {
   try {
     const r = await fetch('/api/canon', { credentials: 'same-origin', signal: AbortSignal.timeout(15000) });
-    if (r.status === 401) return toLogin();
-    if (r.ok) {
-      const server = await r.json();
-      // Keep anything still waiting on this phone visible until the server has it.
-      const waiting = outbox.pending();
-      const ids = new Set((server.testResults || []).map(x => x.id).filter(Boolean));
-      for (const w of waiting) {
-        if (w.action === 'reading' && !ids.has(w.payload.id)) (server.testResults ||= []).push(localReading(w.payload));
-        if (w.action === 'note') (server.notes ||= []).push({ tsUTC: w.ts, by: 'Kimon', tag: w.payload.tag, text: w.payload.text, local: true });
-      }
-      canon = server; fresh = true; loadedAt = new Date().toISOString();
-      store.set('canon', canon); store.set('loadedAt', loadedAt);
+    if (r.status === 401) { toLogin(); return 'auth'; }
+    if (!r.ok) return `http-${r.status}`;
+    let server;
+    try { server = await r.json(); } catch { return 'bad-reply'; }
+    // Keep anything still waiting on this phone visible until the server has it.
+    const waiting = outbox.pending();
+    const ids = new Set((server.testResults || []).map(x => x.id).filter(Boolean));
+    for (const w of waiting) {
+      if (w.action === 'reading' && !ids.has(w.payload.id)) (server.testResults ||= []).push(localReading(w.payload));
+      if (w.action === 'note') (server.notes ||= []).push({ tsUTC: w.ts, by: 'Kimon', tag: w.payload.tag, text: w.payload.text, local: true });
     }
-  } catch { /* offline: keep the copy on this phone */ }
+    canon = server; fresh = true; loadedAt = new Date().toISOString();
+    store.set('canon', canon); store.set('loadedAt', loadedAt);
+    return '';
+  } catch (e) {
+    // Offline or too slow: keep the copy on this phone.
+    return navigator.onLine === false ? 'offline' : e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : 'network';
+  }
+}
+// The copy on this phone is more than a day old and the server has not
+// answered: Today and Health say so in one line, and a tap asks again.
+const isStale = () => staleCopy({ fresh, loadedAt });
+let retrying = false;
+async function retryLoad() {
+  if (retrying) return;
+  retrying = true;
+  const b = $('[data-stale]');
+  if (b) { b.disabled = true; b.querySelector('span').textContent = 'Updating…'; }
+  await flush();
+  const kind = await load();
+  retrying = false;
+  if (fresh) { current(); return toast('Up to date.'); }
+  if (kind === 'auth') return;
+  // Still failing after he asked: one note with the kind of error only, once
+  // per failure, so the next check-up has evidence.
+  const f = loadFailure(store.get('loadFailNoted', ''), loadedAt, kind);
+  if (f.note) { store.set('loadFailNoted', f.key); send('note', f.note); }
+  current();
+  toast("Still can't reach your record. Anything you add is kept on this phone.", 5000);
 }
 function toLogin() { location.replace('/'); }
 // The single way anything is saved. Returns 'saved' | 'queued' | 'auth' | 'rejected' | 'unsafe'.
@@ -149,16 +177,21 @@ const link = (label, attrs) => `<button class="j-esc" ${attrs}>${esc(label)}</bu
 /* ---------- the frame ---------- */
 let tab = 'today';
 let current = () => todayScreen();
-function frame({ eyebrow = '', title, back = null, body, act = '', tabId = tab, unwell = false }) {
+function frame({ eyebrow = '', title, back = null, body, act = '', tabId = tab, unwell = false, stale = false }) {
   tab = tabId;
+  // A stale copy takes the eyebrow's place: one calm line, the whole header to tap.
+  const staleLine = stale && !back && loadedAt
+    ? `<button class="j-stale" data-stale aria-label="${esc(`Showing what this phone saved on ${new Date(loadedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: TZ })}. Tap to try again.`)}">${ic('clock', 's16')}<span>Last updated ${esc(fmtDate(melbDay(loadedAt)))} · tap to refresh</span></button>`
+    : '';
   const t = (id, icon, label) => `<button class="j-tab" data-tab="${id}"${tab === id && !unwell ? ' aria-current="page"' : ''}>${ic(icon)}<span>${label}</span></button>`;
   app.innerHTML = `<header class="j-top">${back ? `<button class="j-backbtn" data-back aria-label="Back">${ic('back')}</button>` : ''}
-      <div class="j-title">${eyebrow && !back ? `<span class="eyebrow">${esc(eyebrow)}</span>` : ''}<h1>${esc(title)}</h1></div>
+      <div class="j-title">${staleLine || (eyebrow && !back ? `<span class="eyebrow">${esc(eyebrow)}</span>` : '')}<h1>${esc(title)}</h1></div>
 </header>
     <main class="j-main">${body}${act ? `<div class="j-act j-push">${act}</div>` : ''}</main>
     <nav class="j-nav" aria-label="Sections">${t('today', 'journal', 'Today')}${t('health', 'trend', 'Health')}${t('meds', 'pill', 'Medicines')}${t('leffy', 'leffy', 'Ask Leffy')}</nav>`;
   app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
   if (back) $('[data-back]').onclick = back;
+  if (staleLine) $('[data-stale]').onclick = () => retryLoad();
 }
 function go(id) {
   // Leffy's chat lives in the main app; it opens with these same four tabs.
@@ -214,13 +247,15 @@ function todayState() {
   const rs = readings(), t = today();
   const todays = rs.filter(r => melbDay(r.at) === t);
   const latest = todays[0] || null;
-  const waiting = outbox.pending();
+  // The app's own notes never ask him to send anything.
+  const waiting = outbox.pending().filter(x => !(x.action === 'note' && APP_TAGS.includes(x.payload?.tag)));
   const meds = currentMeds(canon || {});
   const daily = dailyMeds(canon || {});
   const took = tabletsDays().has(t);
   // Nothing to tick when every listed medicine is for a test or "when needed".
   const toTick = daily.length > 0;
-  return { latest, last: rs[0] || null, waiting, meds, daily, toTick, took, nudge: canon ? pendingNudge(canon) : null, doc: canon ? pendingDocs(canon)[0] || null : null };
+  return { latest, last: rs[0] || null, waiting, meds, daily, toTick, took, nudge: canon ? pendingNudge(canon) : null, doc: canon ? pendingDocs(canon)[0] || null : null,
+    newDoc: canon && recordState() !== 'none' ? newDocument(documents(canon), store.get('seenDocs', [])) : null };
 }
 
 function todayScreen() {
@@ -254,7 +289,7 @@ function todayScreen() {
   const head = !storageOk ? '<span class="stale">Not kept on this phone</span>'
     : rec === 'none' ? '<span class="stale">Your record did not load</span>'
     : s.waiting.length ? `<span class="stale">${s.waiting.length} waiting to send</span>`
-      : rec === 'copy' ? `<span class="stale">Phone copy from ${esc(timeOf(loadedAt))}</span>`
+      : rec === 'copy' ? `<span class="stale">${isStale() ? 'Not up to date' : `Phone copy from ${esc(timeOf(loadedAt))}`}</span>`
         : `<span>${left ? `${left} thing${left === 1 ? '' : 's'} left` : 'All done today'}</span>`;
 
   // The one thing to do now.
@@ -273,8 +308,8 @@ function todayScreen() {
   frame({
     eyebrow: d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: TZ }),
     title: d.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: TZ }),
-    tabId: 'today',
-    body: `${weekStrip()}
+    tabId: 'today', stale: isStale(),
+    body: `${s.newDoc ? newDocCard(s.newDoc) : weekStrip()}
       <section class="j-card j-page" aria-label="Today">
         <div class="j-page-h"><b>Today</b>${head}</div>
         <button class="j-row" data-readings><span class="j-ic bp">${ic('gauge', 's20')}</span><span class="j-tx">${bp}</span>${bpChip}</button>
@@ -289,6 +324,8 @@ function todayScreen() {
   on('[data-checkin]', () => bodyCheck({ from: 'today' }));
   on('[data-doc]', () => { const d = s.doc; reviewRead(d, { readId: d.id, inbox: { id: d.id } }); });
   on('[data-readings]', () => readingsScreen(() => todayScreen()));
+  on('[data-newdoc]', () => docScreen(s.newDoc, () => todayScreen()));
+  on('[data-newdoc-x]', () => { markDocSeen(s.newDoc.id); todayScreen(); });
   // The row and the button both tick: one shared guard, so a double tap
   // (or one tap on each) saves one row, not two.
   const tick = async () => {
@@ -513,12 +550,15 @@ function healthScreen() {
   const checkDue = !lastCheck || Date.now() - new Date(lastCheck).getTime() > 6 * 86400000;
   const all = readings();
   const nq = canon ? nextQuestions(canon).length : 0;
+  const docs = canon ? documents(canon) : [];
+  const docLine = docs.length ? `${docs[0].title}, ${fmtDate(docs[0].day)}` : recordState() === 'none' ? 'Not loaded' : 'None yet';
   frame({
-    eyebrow: recordState() === 'none' ? 'Not loaded' : recordState() === 'copy' ? `Copy from ${timeOf(loadedAt)}` : '', title: 'Health', tabId: 'health',
+    eyebrow: recordState() === 'none' ? 'Not loaded' : recordState() === 'copy' ? `Copy from ${timeOf(loadedAt)}` : '', title: 'Health', tabId: 'health', stale: isStale(),
     body: `<section class="j-card j-chart tap" data-readings role="button" tabindex="0" aria-label="Blood pressure, last 30 days. Open all ${all.length} readings">
         <div class="j-chart-h"><b>Blood pressure</b><span>${all.length ? `All ${all.length} readings` : 'Last 30 days'}${ic('chev', 's16')}</span></div>${chart}</section>
       <section class="j-card j-page">
         <button class="j-row short" data-doctor><span class="j-ic bp">${ic('doctor', 's20')}</span><span class="j-tx"><b>For my doctor</b><small>${nq ? `${nq} question${nq === 1 ? '' : 's'} to ask, and your numbers` : 'Your numbers on one page'}</small></span>${ic('chev', 's16 chev')}</button>
+        <button class="j-row short" data-letters><span class="j-ic bp">${ic('doc', 's20')}</span><span class="j-tx"><b>Letters and results</b><small>${esc(docLine)}</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row short" data-photo><span class="j-ic tabl">${ic('cam', 's20')}</span><span class="j-tx"><b>Photo of a result</b><small>Test, scan, letter or monitor</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row short" data-feel><span class="j-ic unsure">${ic('body', 's20')}</span><span class="j-tx"><b>How I'm feeling</b><small>${checkDue ? 'Check-in due · or note a symptom' : 'Check-in or a symptom'}</small></span>${ic('chev', 's16 chev')}</button>
         <a class="j-row short" href="/?full=1"><span class="j-ic fam">${ic('record', 's20')}</span><span class="j-tx"><b>Full record and Leffy</b><small>Results, questions, chat</small></span>${ic('chev', 's16 chev')}</a>
@@ -527,8 +567,136 @@ function healthScreen() {
   on('[data-readings]', () => readingsScreen(() => healthScreen()));
   $('[data-readings]')?.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); readingsScreen(() => healthScreen()); } });
   on('[data-doctor]', () => doctorScreen());
+  on('[data-letters]', () => lettersScreen());
   on('[data-photo]', () => photoResult());
   on('[data-feel]', () => feelingScreen());
+}
+
+/* ---------- Letters and results ---------- */
+// Every letter and result in his record, newest first (record-model.js
+// documents()). A document opens on Leffy's read; the report itself is one
+// tap further, word for word. Lists and long text page; nothing scrolls.
+const docSeen = () => store.get('seenDocs', []);
+function markDocSeen(id) { const s = docSeen(); if (id && !s.includes(id)) store.set('seenDocs', [...s, id].slice(-200)); }
+const docHow = d => d.from === 'record' ? `${d.rows.length} result${d.rows.length === 1 ? '' : 's'}`
+  : d.from === 'photo' ? 'Your photo, read by Leffy' : d.from === 'email' ? 'From your email, read by Leffy'
+    : d.read ? 'Leffy read it for you' : `${d.rows.length} line${d.rows.length === 1 ? '' : 's'}`;
+
+// Today's card, in the week strip's slot until he opens it (or closes it).
+function newDocCard(d) {
+  return `<section class="j-card j-newdoc" aria-label="New in your record">
+      <button class="j-newdoc-go" data-newdoc>${lf()}<span class="j-tx"><span class="eyebrow">New in your record</span><b>${esc(d.yours)} is in.</b><small>Leffy read it for you.</small></span>${ic('chev', 's16 chev')}</button>
+      <button class="j-newdoc-x" data-newdoc-x aria-label="Close. You can find it under Health, Letters and results.">${ic('x', 's20')}</button>
+    </section>`;
+}
+
+function lettersScreen(page = 0) {
+  app.dataset.tabroot = '';
+  const docs = canon ? documents(canon) : [];
+  const nd = newDocument(docs, docSeen());
+  const per = fits('--row', 44 + 8), start = page * per;
+  const shown = docs.slice(start, start + per);
+  const row = (d, i) => `<button class="j-row" data-d="${start + i}"><span class="j-ic ${d.from === 'record' ? 'tabl' : 'bp'}">${ic('doc', 's20')}</span>
+      <span class="j-tx"><b>${esc(d.title)}</b><small>${esc(fmtDate(d.day))} · ${esc(docHow(d))}</small></span>${nd && nd.id === d.id ? chip('new', 'New') : ic('chev', 's16 chev')}</button>`;
+  frame({
+    eyebrow: docs.length ? `${docs.length} in your record` : 'Your record', title: 'Letters and results', tabId: 'health', back: () => healthScreen(),
+    body: docs.length ? `<section class="j-card j-page">${shown.map(row).join('')}</section>
+        ${docs.length > per ? `<div class="j-foot"><span>${start + 1}–${Math.min(docs.length, start + per)} of ${docs.length}</span><span>${page > 0 ? '<button data-prev>Newer</button>' : ''}${start + per < docs.length ? ' <button data-next>Older</button>' : ''}</span></div>` : ''}`
+      : `<p class="j-note">${recordState() === 'none' ? 'Your record could not load right now.' : 'Letters and results you or your family add show here.'}</p>`,
+    act: primary('Photo of a result', 'cam', 'data-photo'),
+  });
+  on('[data-prev]', () => lettersScreen(page - 1));
+  on('[data-next]', () => lettersScreen(page + 1));
+  on('[data-photo]', () => photoResult());
+  onAll('[data-d]', b => docScreen(docs[+b.dataset.d], () => lettersScreen(page)));
+}
+
+// One document: Leffy's read first, in pages of whole sentences if it is long.
+function docScreen(d, back, page = 0, pages = null) {
+  if (!d) return back();
+  app.dataset.tabroot = '';
+  markDocSeen(d.id);
+  if (!d.read || !(d.read.summary || d.read.meaning)) return docRows(d, back);
+  const said = sentences(d.read.meaning);
+  const [from, to] = pages ? pages[page] : [0, said.length];
+  const many = pages && pages.length > 1, last = many && page === pages.length - 1;
+  frame({
+    // On a later page the header's back arrow goes to the page before, so the
+    // last page needs no Back of its own.
+    eyebrow: fmtDate(d.day, { year: true }), title: d.title, tabId: 'health', back: page > 0 ? () => docScreen(d, back, page - 1, pages) : back,
+    // Every page says these are Leffy's words, so his summary is never taken
+    // for the doctor's.
+    body: `<section class="j-card j-lcard">${lf()}<div><b>What Leffy read${page > 0 ? ' (continued)' : ''}</b>${page === 0 && d.read.summary ? `<p class="j-lsum">${esc(d.read.summary)}</p>` : ''}${said.slice(from, to).length ? `<p>${esc(said.slice(from, to).join(' '))}</p>` : ''}</div></section>
+      ${many ? `<div class="j-foot"><span>${page + 1} of ${pages.length}</span><span>${page > 0 && !last ? '<button data-prev>Back</button>' : ''}${!last ? ' <button data-next>Read more</button>' : ''}</span></div>` : ''}
+      <section class="j-card j-page">
+        <button class="j-row short" data-rows><span class="j-ic tabl">${ic('list', 's20')}</span><span class="j-tx"><b>What the report says</b><small>${d.rows.length ? `${d.rows.length} line${d.rows.length === 1 ? '' : 's'}, word for word` : 'Nothing saved from it'}</small></span>${ic('chev', 's16 chev')}</button>
+        <button class="j-row short" data-askdoc><span class="j-ic fam">${ic('leffy', 's20')}</span><span class="j-tx"><b>Ask Leffy about this</b><small>In your own words</small></span>${ic('chev', 's16 chev')}</button>
+      </section>`,
+    act: primary('Share with my doctor', 'send', 'data-share'),
+  });
+  // Never scroll: if Leffy's words do not all fit, page them by whole sentences.
+  if (!pages && said.length > 1) {
+    const main = $('.j-main');
+    if (main.scrollHeight > main.clientHeight + 1) {
+      const out = []; let i = 0;
+      while (i < said.length) {
+        let n = said.length - i;
+        // Fewest sentences first would page too much; take the most that fit.
+        for (; n > 1; n--) {
+          docScreen(d, back, out.length, [...out, [i, i + n], [i + n, said.length]]);
+          const m = $('.j-main');
+          if (m.scrollHeight <= m.clientHeight + 1) break;
+        }
+        out.push([i, i + n]); i += n;
+      }
+      return docScreen(d, back, 0, out);
+    }
+  }
+  on('[data-prev]', () => docScreen(d, back, page - 1, pages));
+  on('[data-next]', () => docScreen(d, back, page + 1, pages));
+  on('[data-rows]', () => docRows(d, () => docScreen(d, back, page, pages)));
+  on('[data-askdoc]', () => askAboutDoc(d));
+  on('[data-share]', () => shareDoc(d));
+}
+
+// The report itself, word for word, paged by each row's real height.
+function docRows(d, back, page = 0, pages = null) {
+  app.dataset.tabroot = '';
+  const [from, to] = pages ? pages[page] : [0, d.rows.length];
+  const noRead = !d.read || !(d.read.summary || d.read.meaning);
+  frame({
+    eyebrow: 'What the report says', title: d.title, tabId: 'health', back,
+    body: d.rows.length ? `<section class="j-card j-docrows">${d.rows.slice(from, to).map(r => `<div class="j-docrow"><b>${esc(r.test)}</b><p>${esc(r.result)}</p></div>`).join('')}</section>
+      <div class="j-foot"><span>${pages && pages.length > 1 ? `${from + 1}–${to} of ${d.rows.length}` : `${fmtDate(d.day, { year: true })}${d.rows.length > 1 ? ` · ${d.rows.length} lines` : ''}`}</span><span>${page > 0 ? '<button data-prev>Back</button>' : ''}${pages && page < pages.length - 1 ? ' <button data-next>More</button>' : ''}</span></div>`
+      : '<p class="j-note">Nothing from this one was saved as a result. Leffy\'s read is on the page before.</p>',
+    act: noRead ? `${link('Ask Leffy', 'data-askdoc')}${primary('Share with my doctor', 'send', 'data-share')}` : primary('Share with my doctor', 'send', 'data-share'),
+  });
+  if (!pages && d.rows.length > 1) {
+    const main = $('.j-main'), over = main.scrollHeight - main.clientHeight;
+    if (over > 1) {
+      const hs = [...app.querySelectorAll('.j-docrow')].map(el => el.getBoundingClientRect().height);
+      const room = hs.reduce((a, h) => a + h, 0) - over;
+      const out = []; let s0 = 0, used = 0;
+      hs.forEach((h, i) => { if (i > s0 && used + h > room) { out.push([s0, i]); s0 = i; used = 0; } used += h; });
+      out.push([s0, hs.length]);
+      return docRows(d, back, 0, out);
+    }
+  }
+  on('[data-prev]', () => docRows(d, back, page - 1, pages));
+  on('[data-next]', () => docRows(d, back, page + 1, pages));
+  on('[data-askdoc]', () => askAboutDoc(d));
+  on('[data-share]', () => shareDoc(d));
+}
+// Leffy's chat opens with his question already asked, in his own words. The
+// question goes through this tab's sessionStorage (handoff.js), never the
+// address, so no link can make him ask anything.
+function askAboutDoc(d) { handAsk(sessionStorage, docAsk(d)); location.assign('/?full=1&leffy=1'); }
+async function shareDoc(d) {
+  const text = docShareText(d);
+  try {
+    if (navigator.share) { await navigator.share({ title: d.title, text }); return; }
+    await navigator.clipboard.writeText(text); toast('Copied. Paste it into a message or email.');
+  } catch (e) { if (e?.name !== 'AbortError') toast('Could not share from this phone.'); }
 }
 
 /* ---------- For my doctor ---------- */
@@ -1217,7 +1385,7 @@ if (window.visualViewport) {
     showWhatsNew({
       storage: ls, icon: id => ic(id, 's20'),
       hasHistory: readings().length > 0 || (canon?.notes || []).some(n => n.by === 'Kimon'),
-      onAction: a => { if (a === 'doctor') doctorScreen(); if (a === 'photo') healthScreen(); },
+      onAction: a => { if (a === 'doctor') doctorScreen(); if (a === 'photo') healthScreen(); if (a === 'letters') lettersScreen(); },
     });
   }
 })();

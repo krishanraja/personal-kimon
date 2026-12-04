@@ -50,7 +50,7 @@ export function patientContext(canon) {
     .filter(([k]) => !PII_KEYS.test(k) && k !== 'care_plan')
     .map(([k, v]) => `${k}: ${v}${k === 'next_appointment' && isoDay(v) && isoDay(v) < melbDay(new Date()) ? ' (this date has passed; no new appointment is booked)' : ''}`).join('\n');
   const rows = (arr, n, fn) => (arr || []).slice(-n).map(fn).join('\n') || '(none recorded)';
-  const routine = /^(nudge-seen|habit|meds-taken|fact|concern)$/;
+  const routine = /^(nudge-seen|habit|meds-taken|fact|concern|load-failed)$/;
   let habits = '(default plan)';
   try { habits = JSON.stringify(JSON.parse(canon.profile?.care_plan || '{}').habits || []); } catch { /* keep default */ }
   const labs = liveResults(canon.testResults || []).filter(t => !/blood pressure|\bBP\b/i.test(t.test));

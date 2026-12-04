@@ -62,6 +62,25 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
   It also says, in one line, how his blood pressure has held over the month
   since his last medicine stop or restart (dose changes count, test-only
   medicines do not); the Saved screen and the family card use the same line.
+- **Letters and results (`/me`, Health)**: every letter and result in his
+  record, newest first, worked out by `documents()` in
+  `public/js/record-model.js`. Rows imported from a letter (ids `doc-...`) are
+  one document, joined to Leffy's read (a `result-read` note); a photo or an
+  emailed document is its read plus the rows it names; anything else is
+  grouped by date and lab. Blood pressure readings stay out (they have their
+  chart); a letter's own line about blood pressure stays in. A document opens
+  on Leffy's read, in pages of whole sentences, then "What the report says"
+  (the rows word for word), "Ask Leffy about this" (his chat opens with the
+  question asked in his own words) and "Share with my doctor". When someone
+  else files a document Leffy read, Today shows "New in your record" once, in
+  the week strip's place, until he opens it or closes it on that phone
+  (`newDocument`, last 60 days; what he saved himself he has already seen).
+- **A copy that is out of date says so**: when his record has not loaded and
+  the copy on the phone is more than a day old, Today and Health show "Last
+  updated <date> · tap to refresh" in place of the eyebrow; a tap asks again.
+  If it still fails, one `load-failed` note is written with the kind of error
+  only (`timeout`, `network`, `http-502`...), once per failure. Those notes
+  are the app's, never counted as his entries or shown in his history.
 - **Worked out, never stored**: his cholesterol goal comes from the newest
   result or letter that states one (else 2.0), and the LDL card says whether
   the last test came before his cholesterol tablet started or went up. A past

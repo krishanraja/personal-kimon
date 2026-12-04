@@ -5,6 +5,8 @@
 import { createLeffy } from './leffy.js';
 
 export const WHATS_NEW = [
+  { id: '2026-12-letters', icon: 'doc', tone: 'bp', title: 'Your letters and results',
+    line: 'Every letter and result in your record, with what Leffy read in it. Health, then Letters and results.', action: 'letters' },
   { id: '2026-12-month', icon: 'gauge', tone: 'bp', title: 'Your month, and your check-in',
     line: 'After each reading, see how your blood pressure has held this month. Once a week, Today brings back your check-in.' },
   { id: '2026-11-doctor', icon: 'doctor', tone: 'bp', title: 'For my doctor',

@@ -34,8 +34,8 @@
   --week: min(calc(104px + var(--u) * .2), 150px);
   --dn: min(calc(28px + var(--u) * .04), 38px);
   --dgap: min(calc(5px + var(--u) * .025), 11px);
-  /* Health: the chart takes what the four rows leave, between fixed limits. */
-  --chart: clamp(172px, calc(var(--H) - 128px - 16px - 8px - var(--gap) - 4 * var(--row-s) - 32px), 300px);
+  /* Health: the chart takes what the five rows leave, between fixed limits. */
+  --chart: clamp(126px, calc(var(--H) - 128px - var(--safe-t) - var(--safe-b) - 16px - var(--gap) - 5 * var(--row-s) - 10px), 300px);
 }
 
 html, body.me { height: 100%; overflow: hidden; }
@@ -116,6 +116,7 @@ button.j-row:active, a.j-row:active { background: var(--accent-soft); }
 .j-chip.todo { color: var(--ink-2); border: 1.5px dashed color-mix(in srgb, var(--ink-3) 70%, transparent); }
 .j-chip.time { color: var(--ink-2); width: auto; min-width: 60px; }
 .j-chip.none { color: var(--ink-2); background: var(--j-fill); }
+.j-chip.new { color: var(--accent); background: var(--accent-soft); width: auto; min-width: 52px; }
 
 /* the one action, always just above the tabs */
 .j-act { display: flex; gap: 8px; align-items: center; height: 54px; flex: none; }
@@ -376,3 +377,26 @@ button.j-card.j-row { width: 100%; }
   .wn-leffy, .wn-eyebrow { display: none; }
   .wn-sheet h2 { margin-top: 6px; }
 }
+
+/* A copy on this phone more than a day old: one calm line in the eyebrow's
+   place. Its hit area is the whole header band, at least 44px tall. */
+.j-title .j-stale { position: relative; display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; max-width: 100%; color: var(--j-wait); font-size: 14px; line-height: 18px; font-weight: 650; text-align: left; }
+.j-title .j-stale span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.j-title .j-stale::after { content: ""; position: absolute; inset: -14px -16px -32px -16px; }
+.j-title .j-stale[disabled] { opacity: .7; }
+
+/* New in your record: Today's card, in the week strip's slot until opened. */
+.j-newdoc { height: var(--week); display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; background: linear-gradient(160deg, var(--accent-soft), var(--card) 70%); }
+.j-newdoc-go { display: grid; grid-template-columns: 48px minmax(0, 1fr) 16px; align-items: center; column-gap: 12px; height: 100%; padding: 0 4px 0 14px; text-align: left; color: var(--ink); }
+.j-newdoc-go .eyebrow { display: block; font-size: 13px; line-height: 16px; font-weight: 650; color: var(--accent); }
+.j-newdoc-go .j-tx b, .j-newdoc-go .j-tx small { white-space: normal; overflow: visible; }
+.j-newdoc-go b { display: block; line-height: 1.25; }
+.j-newdoc-go small { display: block; font-size: 15px; line-height: 20px; color: var(--ink-2); }
+.j-newdoc-x { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); border-radius: 22px; align-self: start; margin-top: 6px; }
+
+/* The report itself, word for word. */
+.j-docrows { padding: 4px 16px; }
+.j-docrow { padding: 9px 0; }
+.j-docrow + .j-docrow { border-top: 1px solid var(--line); }
+.j-docrow b { display: block; font-size: 15px; line-height: 20px; font-weight: 650; }
+.j-docrow p { font-size: 16px; line-height: 22px; color: var(--ink); margin-top: 2px; overflow-wrap: anywhere; }

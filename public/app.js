@@ -1,4 +1,5 @@
 import { CONTACTS } from '/js/triage.js';
+import { fitScreen, wireDecks } from '/js/fit.js';
 import { newOpId } from '/js/outbox.js';
 import { currentMeds, medLine } from '/js/meds-model.js';
 import { mountRecord, refreshRecord, recordHome, openSheet } from '/js/record.js';
@@ -263,17 +264,18 @@ function deck(el, cards, { onDone, start = 0, doneIcon = CHECK } = {}) {
   return api_;
 }
 
-// Shrink text until the card fits. No scrollbars, ever.
+// Text never shrinks to fit. A card that is too tall drops its secondary
+// lines (.drop) last first, then the screen pages and sheds (fit.js).
 function fit(box) {
   if (!box || !box.isConnected || !box.clientHeight) return;
-  let fs = 19; box.style.setProperty('--fs', fs + 'px');
-  while (box.scrollHeight > box.clientHeight + 1 && fs > 12.5) { fs -= .5; box.style.setProperty('--fs', fs + 'px'); }
-  // Still too tall at the smallest readable size: drop secondary lines, last first.
+  box.style.setProperty('--fs', '18px');
   const drops = [...box.querySelectorAll('.drop')];
+  drops.forEach(d => { d.hidden = false; });
   while (box.scrollHeight > box.clientHeight + 1 && drops.length) drops.pop().hidden = true;
 }
-function fitAll() { document.querySelectorAll('.view:not([hidden]) .fit').forEach(fit); }
+function fitAll() { document.querySelectorAll('.view:not([hidden]) .fit').forEach(fit); document.querySelectorAll('.view:not([hidden])').forEach(fitScreen); }
 addEventListener('resize', () => requestAnimationFrame(fitAll));
+wireDecks();
 
 /* ---------------- voice: shared dictation for text boxes ---------------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

@@ -1,7 +1,10 @@
 // The family's view of Kimon: monitor what he logs, nudge him, and set his
 // care plan (habits, tablets). Reads and writes the same sheet he uses.
 import { monitor, readPlan, HABIT_IDEAS, TAGS, melbDay, removalNote, liveNotes } from './kimon-model.js';
-import { fmtDate, monthLine, changeWords } from './metrics.js';
+import { fmtDate, monthLine, changeWords, bpSeries } from './metrics.js';
+import { bpTarget } from './picture-model.js';
+import { gauge, ring, minibars } from './viz.js';
+import { fitScreen } from './fit.js';
 import { openSheet } from './record.js';
 import { currentMeds, medLine } from './meds-model.js';
 import { MED_CATALOG, MED_WHEN, strengthsOf } from './med-catalog.js';
@@ -21,7 +24,7 @@ function render() {
   const canon = ctx.canon();
   if (!canon) { root.innerHTML = '<div class="rec-empty"><h3>Loading</h3></div>'; return; }
   (view === 'plan' ? planView : home)(canon);
-  requestAnimationFrame(() => root.querySelectorAll('.fit').forEach(ctx.fit));
+  requestAnimationFrame(() => { root.querySelectorAll('.fit').forEach(ctx.fit); fitScreen(root.closest('.view') || root); });
 }
 
 function ago(ts) {
@@ -42,29 +45,34 @@ function home(canon) {
     ...m.logs.map(l => ({ ts: l.ts, tag: TAGS.symptom, nid: l.nid, kind: 'Symptom', tone: (LEVEL[l.level] || LEVEL.soon)[1], text: l.summary.replace(/^SYMPTOM:\s*/, ''), chip: LEVEL[l.level] })),
     ...m.said.map(s => ({ ts: s.ts, kind: 'He said', tone: 'accent', text: s.text })),
     ...(m.lastCheck ? [{ ts: m.lastCheck.ts, tag: TAGS.check, nid: m.lastCheck.nid, kind: 'Body check', tone: (LEVEL[m.lastCheck.level] || LEVEL.routine)[1], text: m.lastCheck.summary.replace(/^BODY CHECK:\s*/, ''), chip: LEVEL[m.lastCheck.level] }] : []),
-  ].sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 3);
+  ].sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 6);
 
-  root.innerHTML = `<div class="fit dad-home">
-    <div class="dad-top"><h2>${esc(him())} this week</h2><a class="link" href="/me">See his app ↗</a></div>
-    ${m.alerts.length ? `<section class="dad-alert ${LEVEL[m.alerts[0].level][1]}"><p class="kicker">Needs attention · ${esc(ago(m.alerts[0].ts))}</p><p>${esc(m.alerts[0].text.replace(/^(SYMPTOM|BODY CHECK):\s*/, ''))}</p>
-      <button class="pill" data-ask>Ask what to do</button></section>` : ''}
-    ${m.bp ? `<section class="card dad-bp"><p class="kicker">Blood pressure · ${m.bp.readToday ? 'read today' : `last ${esc(ago(m.bp.latest.at))}`}</p>
-      <p><b>${m.bp.latest.sys}/${m.bp.latest.dia}</b> latest${m.bp.week ? ` · <b>${m.bp.week.sys}/${m.bp.week.dia}</b> 7-day average` : ''}${m.bp.streak >= 2 ? ` · ${m.bp.streak} days in a row` : ''}</p>
-      ${m.bp.month ? `<p class="soft">${esc(monthLine(m.bp.month, ''))}</p>` : ''}
-      ${m.bp.sinceChange && !sameChange(m.bp.month, m.bp.sinceChange) ? `<p class="soft">Since ${esc(changeWords(m.bp.sinceChange))} on ${esc(fmtDate(m.bp.sinceChange.day))}: ${m.bp.sinceChange.after.n} reading${m.bp.sinceChange.after.n === 1 ? '' : 's'}, average ${m.bp.sinceChange.after.sys}/${m.bp.sinceChange.after.dia}</p>` : ''}</section>` : ''}
-    <div class="dad-stats">
-      ${m.bp ? `<div class="stat"><b>${m.bp.daysThisWeek}<small>/7</small></b><span>days with a reading</span></div>` : ''}
-      ${m.habitDays || !m.bp ? `<div class="stat"><b>${m.habitDays}<small>/7</small></b><span>days he did his one thing</span></div>` : ''}
-      ${hasMeds ? `<div class="stat"><b>${m.medsDays}<small>/7</small></b><span>days tablets taken</span></div>` : ''}
-      <div class="stat ${m.checkDue ? 'warm' : ''}"><b>${m.lastCheck ? esc(ago(m.lastCheck.ts)) : 'Not yet'}</b><span>${m.checkDue ? 'body check due' : 'last body check'}</span></div>
-    </div>
-    ${!feed.length && m.lastSeen ? `<p class="dad-quiet">Last seen ${esc(ago(m.lastSeen))} · no symptoms or messages this week</p>` : `
-    <section class="card dad-feed${feed.length ? '' : ' empty'}"><p class="kicker">${m.lastSeen ? `Lately · last seen ${esc(ago(m.lastSeen))}` : 'Lately'}</p>
-      ${feed.length ? feed.map(f => `<div class="ev"><i class="ev-kind ${f.tone}">${f.kind}</i><span class="ev-body"><b>${esc(ago(f.ts))}</b>${f.chip ? ` <i class="chip ${f.chip[1]}">${f.chip[0]}</i>` : ''}<span>${esc(f.text)}</span></span>${f.tag ? `<button class="x" data-rm-ev="${feed.indexOf(f)}" aria-label="Remove this entry">×</button>` : ''}</div>`).join('')
-        : `<h3>Nothing from ${esc(him())} yet</h3><p class="soft">Once he starts using his app, what he logs and says shows up here.</p>`}
-    </section>`}
+  // Red only for a true emergency; any other alert is something to watch.
+  const top = m.alerts[0] || null;
+  const em = top && top.level === 'emergency';
+  const rs = bpSeries(canon.testResults || []).readings;
+  const days7 = [...Array(7)].map((_, i) => { const k = melbDay(Date.now() - (6 - i) * 86400000); return rs.filter(r => melbDay(r.at) === k).length; });
+  const target = bpTarget(canon);
+  const tiles = [
+    m.bp ? `<div class="tl sky wide"><span class="tl-h">Blood pressure · ${esc(m.bp.readToday ? 'today' : ago(m.bp.latest.at))}</span>
+      <span class="tl-row"><b class="tl-fig">${m.bp.latest.sys}/${m.bp.latest.dia}</b><span class="tl-vz">${gauge(m.bp.latest.sys, { target: target?.sys ?? null })}</span></span>
+      <span class="tl-sub">${m.bp.week ? `7-day average ${m.bp.week.sys}/${m.bp.week.dia}` : 'latest reading'}</span></div>` : '',
+    m.bp ? `<div class="tl"><span class="tl-h">Readings</span><span class="tl-row"><b class="tl-fig">${m.bp.daysThisWeek}<small>/7</small></b><span class="tl-vz">${minibars(days7)}</span></span><span class="tl-sub">days this week</span></div>` : '',
+    hasMeds ? `<div class="tl lemon"><span class="tl-h">Tablets</span><span class="tl-row"><b class="tl-fig">${m.medsDays}<small>/7</small></b><span class="tl-vz">${ring(m.medsDays / 7)}</span></span><span class="tl-sub">days ticked</span></div>` : '',
+    `<div class="tl mint"><span class="tl-h">Body check</span><b class="tl-fig sm">${m.lastCheck ? esc(ago(m.lastCheck.ts)) : 'Not yet'}</b><span class="tl-sub">${m.checkDue ? 'due this week' : 'last done'}</span></div>`,
+    m.habitDays ? `<div class="tl"><span class="tl-h">${esc(plan.habits?.[0]?.text || 'His one thing')}</span><span class="tl-row"><b class="tl-fig">${m.habitDays}<small>/7</small></b><span class="tl-vz">${ring(m.habitDays / 7)}</span></span><span class="tl-sub">days done</span></div>` : '',
+  ].filter(Boolean);
+  root.innerHTML = `<div class="dad-home"><div class="dad-a">
+    <div class="sec-h"><h2>${esc(him())} this week</h2><a class="pillbtn soft" href="/me">His app</a></div>
+    ${top ? `<section class="pic ${em ? 'em' : 'watch'}">
+      <div class="pic-top"><span class="pic-when">${em ? 'Emergency' : 'Watching'}</span><span class="pic-on">${esc(ago(top.ts))}</span></div>
+      <p class="pic-h">${esc(top.text.replace(/^(SYMPTOM|BODY CHECK):\s*/, ''))}</p>
+      ${em ? `<a class="pillbtn" href="tel:000">He calls 000 now</a>` : `<button class="pillbtn soft" data-ask>Ask Leffy about this</button>`}</section>` : ''}
+    ${feed.length ? `<section class="dad-feed" data-deck data-shed="1">${feed.map(f => `<div class="ev"><span class="ev-kind">${esc(f.kind)}</span><span class="ev-body"><b>${esc(ago(f.ts))}</b><span>${esc(f.text)}</span></span>${f.tag ? `<button class="x" data-rm-ev="${feed.indexOf(f)}" aria-label="Remove this entry">×</button>` : ''}</div>`).join('')}</section>`
+      : `<p class="dad-quiet" data-shed="1">${m.lastSeen ? `Last seen ${esc(ago(m.lastSeen))}. No symptoms or messages this week.` : `Nothing from ${esc(him())} yet. What he logs shows up here.`}</p>`}
+    </div><div class="dad-b"><div class="tiles" data-deck>${tiles.join('')}</div>
     <div class="row dad-actions"><button class="btn" data-plan>Care plan</button><button class="btn primary grow" data-nudge>Send a nudge</button></div>
-  </div>`;
+  </div></div>`;
   root.querySelector('[data-plan]').onclick = () => { view = 'plan'; render(); };
   // An entry logged by mistake: a "removed" marker hides it everywhere; the sheet keeps both.
   root.querySelectorAll('[data-rm-ev]').forEach(btn => btn.onclick = async () => {
@@ -77,7 +85,7 @@ function home(canon) {
     ctx.toast(res.ok ? 'Removed' : 'Removed here. It will save when you are online.');
   });
   root.querySelector('[data-nudge]').onclick = () => nudgeSheet(canon);
-  root.querySelector('[data-ask]')?.addEventListener('click', () => ctx.openAsk(`${him()} logged this: "${m.alerts[0].text.replace(/^(SYMPTOM|BODY CHECK):\s*/, '')}". What should we do?`));
+  root.querySelector('[data-ask]')?.addEventListener('click', () => ctx.openAsk(`${him()} logged this: "${top.text.replace(/^(SYMPTOM|BODY CHECK):\s*/, '')}". What should we do?`));
 }
 
 const NUDGES = ['Proud of you ♥', 'Time for your walk?', 'Did you take your tablets?', 'Can you do your body check?', 'How are you feeling today?'];
@@ -113,12 +121,12 @@ function planView(canon) {
   const draw = () => {
     const meds = currentMeds(canon);
     root.innerHTML = `<header class="spoke-head"><button class="back" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Monitor</span></button><h2>Care plan</h2></header>
-    <article class="card"><div class="fit plan">
+    <article class="card"><div class="fit plan" data-deck>
       <p class="kicker">Habits · he sees one a day</p>
-      <div class="plan-list">${plan.habits.map((h, i) => `<div class="plan-row"><button class="toggle ${h.on !== false ? 'on' : ''}" data-tog="${i}" aria-pressed="${h.on !== false}" aria-label="Turn ${esc(h.text)} ${h.on !== false ? 'off' : 'on'}"><i></i></button><span>${esc(h.text)}</span><button class="x" data-rm="${i}" aria-label="Remove">×</button></div>`).join('') || '<p class="soft">No habits yet.</p>'}</div>
+      ${plan.habits.map((h, i) => `<div class="plan-row"><button class="toggle ${h.on !== false ? 'on' : ''}" data-tog="${i}" aria-pressed="${h.on !== false}" aria-label="Turn ${esc(h.text)} ${h.on !== false ? 'off' : 'on'}"><i></i></button><span>${esc(h.text)}</span><button class="x" data-rm="${i}" aria-label="Remove">×</button></div>`).join('') || '<p class="soft">No habits yet.</p>'}
       <button class="pill" data-addh>+ Add a habit</button>
       <p class="kicker">Medicines · the same list ${esc(him())} sees and corrects</p>
-      <div class="plan-list">${meds.current.map(m => `<div class="plan-row"><span><b>${esc(medLine(m))}</b></span><button class="x" data-stop="${esc(m.name)}" aria-label="Mark ${esc(m.name)} as stopped">×</button></div>`).join('')}${meds.unconfirmed.map(m => `<div class="plan-row"><span><b>${esc(medLine(m))}</b> · not confirmed</span></div>`).join('') || (meds.current.length ? '' : '<p class="soft">None recorded yet. Add one once his doctor prescribes it.</p>')}</div>
+      ${meds.current.map(m => `<div class="plan-row"><span><b>${esc(medLine(m))}</b></span><button class="x" data-stop="${esc(m.name)}" aria-label="Mark ${esc(m.name)} as stopped">×</button></div>`).join('')}${meds.unconfirmed.map(m => `<div class="plan-row"><span><b>${esc(medLine(m))}</b> · not confirmed</span></div>`).join('') || (meds.current.length ? '' : '<p class="soft">None recorded yet. Add one once his doctor prescribes it.</p>')}
       <button class="pill" data-addm>+ Add a medicine</button>
     </div></article>
     <button class="btn primary" data-save>Save care plan</button>`;
@@ -173,7 +181,7 @@ function planView(canon) {
       const r = await ctx.save('profile', { key: 'care_plan', value });
       ctx.toast(r.ok ? `Care plan saved. ${him()} sees it from today.` : 'Saved on this phone, will sync');
     };
-    requestAnimationFrame(() => root.querySelectorAll('.fit').forEach(ctx.fit));
+    requestAnimationFrame(() => { root.querySelectorAll('.fit').forEach(ctx.fit); fitScreen(root.closest('.view') || root); });
   };
   draw();
 }

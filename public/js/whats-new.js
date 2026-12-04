@@ -3,6 +3,7 @@
 // those ids are never shown again on this phone. Invisible fixes add nothing.
 // Rule for every future change he would notice: add one item with a new id.
 import { createLeffy } from './leffy.js';
+import { fitScreen } from './fit.js';
 
 export const WHATS_NEW = [
   { id: '2026-12-letters', icon: 'doc', tone: 'bp', title: 'Your letters and results',
@@ -53,7 +54,7 @@ export function showWhatsNew({ storage, icon, onAction, hasHistory = true }) {
       <div class="wn-leffy" aria-hidden="true"></div>
       <span class="wn-eyebrow">What's new</span>
       <h2 id="wn-title" tabindex="-1">${items.length === 1 ? 'One new thing' : `${items.length} new things`}</h2>
-      <div class="wn-cards">${items.map((x, i) => `<div class="wn-card" style="--i:${i}">
+      <div class="wn-cards" data-deck>${items.map((x, i) => `<div class="wn-card" style="--i:${i}">
         <span class="j-ic ${esc(x.tone)}">${icon(x.icon)}</span>
         <span class="wn-tx"><b>${esc(x.title)}</b><small>${esc(x.line)}</small>${x.action ? `<button class="wn-go" data-wn-go="${esc(x.action)}">Show me</button>` : ''}</span>
       </div>`).join('')}</div>
@@ -65,7 +66,7 @@ export function showWhatsNew({ storage, icon, onAction, hasHistory = true }) {
   const lf = createLeffy(root.querySelector('.wn-leffy'));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduce) { lf.set('happy'); setTimeout(() => lf.set('idle'), 1600); }
-  requestAnimationFrame(() => root.classList.add('in'));
+  requestAnimationFrame(() => { root.classList.add('in'); fitScreen(root.querySelector('.wn-sheet')); });
   root.querySelector('#wn-title').focus();
 
   const close = (after) => {

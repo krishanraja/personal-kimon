@@ -2,7 +2,14 @@
 // Everything the user sees is derived from the sheet canon; nothing is mocked.
 import { extract, resultCards, situation, fmtDate, daysUntil, STAGES, LIPID_EXTRAS, REF_URLS, ldlContext } from './metrics.js';
 import { plainTask, taskGroup, taskHow, taskStatus, groupsFor, historyEvents } from './record-model.js';
-import { latestUpdate } from './kimon-model.js';
+import { latestUpdate, melbDay, tabletDays } from './kimon-model.js';
+import { bpInsight, bpSeries } from './metrics.js';
+import { nextQuestions } from './for-doctor.js';
+import { currentMeds } from './meds-model.js';
+import { picture, bpTarget } from './picture-model.js';
+import { pictureCard, thinkSheetHtml, fetchThink } from './picture-view.js';
+import { spark, ring, minibars } from './viz.js';
+import { fitScreen } from './fit.js';
 
 let ctx, root, view = 'home', resultIdx = 0, todoGroup = null, qPage = 0, hPage = 0;
 
@@ -23,7 +30,7 @@ function render() {
     return;
   }
   ({ home, results: resultsView, todo: todoView, questions: questionsView, history: historyView }[view] || home)(canon);
-  requestAnimationFrame(() => root.querySelectorAll('.fit').forEach(ctx.fit));
+  requestAnimationFrame(() => { root.querySelectorAll('.fit').forEach(ctx.fit); fitScreen(root.closest('.view') || root); });
 }
 
 function go(v) { view = v; render(); }
@@ -52,66 +59,77 @@ function home(canon) {
   const m = extract(canon.testResults);
   const st = stageOf(canon);
   const nu = nextUp(canon);
-  const gaps = canon.gaps || [];
-  const openGaps = gaps.filter(g => g.status !== 'closed');
   const qs = canon.questions || [];
-  const answered = qs.filter(q => q.status === 'answered').length;
-  const lastEvent = latestUpdate(canon);
+  const asks = nextQuestions(canon);
   const ldl = ldlContext(canon, m);
-  const cards = resultCards(m, { ldl }).filter(c => !c.missing).slice(0, 2);
   const d = st.appt ? daysUntil(st.appt) : null;
   // A date that has passed is not a booking: it reads as not booked.
   const booked = st.appt && d !== null && d >= 0;
   const apptLine = booked
-    ? (d > 0 ? `Cardiology in ${d} day${d === 1 ? '' : 's'} · ${fmtDate(st.appt)}` : 'Cardiology appointment today')
-    : st.appt ? `No appointment booked · last ${fmtDate(st.appt)}` : 'Appointment not booked yet';
+    ? (d > 0 ? `Cardiology in ${d} day${d === 1 ? '' : 's'}` : 'Cardiology today')
+    : st.appt ? `No appointment booked` : 'Appointment not booked yet';
+  const pic = picture(canon, new Date(), { whose: 'family', him: him() });
+  const b = bpInsight(canon);
+  const rs = bpSeries(canon.testResults || []).readings;
+  const days14 = [...Array(14)].map((_, i) => { const k = melbDay(Date.now() - (13 - i) * 86400000); const day = rs.filter(r => melbDay(r.at) === k); return day.length ? Math.round(day.reduce((a, r) => a + r.sys, 0) / day.length) : null; });
+  const target = bpTarget(canon);
+  const tabs = tabletDays(canon.notes || [], null);
+  const tab7 = [...Array(7)].filter((_, i) => tabs.has(melbDay(Date.now() - i * 86400000))).length;
+  const hasMeds = !currentMeds(canon).empty;
+  const ldlCard = resultCards(m, { ldl }).find(c => c.key === 'ldl' && !c.missing);
+
+  const tiles = [
+    b ? `<button class="tl sky wide" data-go="results" aria-label="Blood pressure, 7-day average ${b.week ? `${b.week.sys} over ${b.week.dia}` : 'none'}">
+        <span class="tl-h">Blood pressure</span>
+        <span class="tl-row"><b class="tl-fig">${b.week ? `${b.week.sys}/${b.week.dia}` : `${b.latest.sys}/${b.latest.dia}`}</b><span class="tl-vz">${spark(days14, { target: target?.sys ?? null, w: 140, h: 44 })}</span></span>
+        <span class="tl-sub">${b.week ? '7-day average' : 'latest'}${target ? `, dashed line is the ${target.sys}/${target.dia} target` : ''}</span></button>` : '',
+    hasMeds ? `<button class="tl lemon" data-go-dad aria-label="Tablets ticked ${tab7} of 7 days">
+        <span class="tl-h">Tablets</span>
+        <span class="tl-row"><b class="tl-fig">${tab7}<small>/7</small></b><span class="tl-vz">${ring(tab7 / 7)}</span></span>
+        <span class="tl-sub">days ticked this week</span></button>` : '',
+    ldlCard ? `<button class="tl mint" data-go="results">
+        <span class="tl-h">Cholesterol (LDL)</span>
+        <span class="tl-row"><b class="tl-fig">${fmtNum(ldlCard.value)}</b><span class="tl-vz">${ring(Math.min(1, (ldl.target || 2) / ldlCard.value))}</span></span>
+        <span class="tl-sub">goal under ${esc(ldl.target)} · ${esc(fmtDate(ldlCard.hit.date))}</span></button>` : `<button class="tl mint" data-go="results"><span class="tl-h">Results</span><b class="tl-fig">${resultCards(m, { ldl }).filter(c => !c.missing).length}</b><span class="tl-sub">on file</span></button>`,
+    `<button class="tl coral" data-go="questions">
+        <span class="tl-h">For the cardiologist</span>
+        <span class="tl-row"><b class="tl-fig">${asks.length + qs.filter(q => q.status !== 'answered').length}</b><span class="tl-vz">${minibars([qs.length, asks.length, qs.filter(q => q.status === 'answered').length].map(x => x || 0))}</span></span>
+        <span class="tl-sub">questions ready</span></button>`,
+  ].filter(Boolean);
 
   root.innerHTML = `
-    <div class="rec-home fit">
-      <section class="sit">
-        <p class="kicker">Where things are</p>
-        <p class="sit-line">${esc(situation({ m, medications: canon.medications, notes: canon.notes, ldl }))}</p>
+    <div class="home">
+      <section class="home-pic" aria-label="The picture">
+        <div class="sec-h"><h2>The picture</h2>${pic.items.length ? '<button class="pillbtn" data-think>Think it through</button>' : ''}</div>
+        <div class="pic-deck" data-deck>${pic.top.length ? pic.top.map(x => pictureCard(x)).join('') : `<article class="pic"><p class="pic-h">Nothing to connect yet. A week of his readings is enough to start.</p></article>`}</div>
       </section>
-
-      <button class="path" data-stage aria-label="Update where things are">
-        <div class="stepper" aria-hidden="true">${STAGES.map((_, k) => `<i class="${k < st.i ? 'done' : k === st.i ? 'now' : ''}"></i>`).join('')}</div>
-        <div class="path-row">
-          <span><b>${esc(STAGES[st.i])}</b>${st.assumed ? ' <em>tap to confirm</em>' : ''}</span>
-          <span class="${booked ? '' : 'warn-text'}">${esc(apptLine)}</span>
-        </div>
-      </button>
-
-      ${nu ? `<button class="next" data-nextup>
-        <p class="kicker">Next up</p>
-        <p class="next-title">${esc(nu.title)}</p>
-        <span class="next-cta">See how ${CHEV}</span>
-      </button>` : ''}
-
-      <div class="tiles">
-        <button class="tile" data-go="results">
-          <span class="tile-h">Results</span>
-          <span class="tile-body">${cards.map(c => `<span class="mini"><b>${fmtNum(c.value)}</b> ${esc(c.def.short)} <i class="chip ${c.tone}">${esc(c.verdict)}</i></span>`).join('')}</span>
+      <section class="home-side">
+        <button class="path" data-stage data-shed="2" aria-label="Update where things are">
+          <div class="stepper" aria-hidden="true">${STAGES.map((_, k) => `<i class="${k < st.i ? 'done' : k === st.i ? 'now' : ''}"></i>`).join('')}</div>
+          <span class="path-row"><b>${esc(STAGES[st.i])}</b><span class="path-appt">${esc(apptLine)}</span></span>
         </button>
-        <button class="tile" data-go="todo">
-          <span class="tile-h">To do</span>
-          <span class="tile-big">${openGaps.length}</span>
-          <span class="tile-sub">${gaps.length - openGaps.length} of ${gaps.length} found out</span>
-        </button>
-        <button class="tile" data-go="questions">
-          <span class="tile-h">For the cardiologist</span>
-          <span class="tile-big">${qs.length}</span>
-          <span class="tile-sub">${answered ? `${answered} answered` : 'questions ready'}</span>
-        </button>
-        <button class="tile" data-go="history">
-          <span class="tile-h">History</span>
-          <span class="tile-big sm">${lastEvent ? esc(fmtDate(lastEvent)) : 'None'}</span>
-          <span class="tile-sub">latest update</span>
-        </button>
-      </div>
+        <nav class="spokes" aria-label="His record"><button class="pillbtn soft" data-go="results">Results</button><button class="pillbtn soft" data-go="todo">To do</button><button class="pillbtn soft" data-go="questions">Questions</button><button class="pillbtn soft" data-go="history">History</button></nav>
+        <div class="tiles" data-deck data-shed="3">${tiles.join('')}</div>
+        ${nu ? `<button class="next" data-nextup data-shed="1"><span class="next-k">Next up</span><span class="next-title">${esc(nu.title)}</span>${CHEV}</button>` : ''}
+      </section>
     </div>`;
   root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  root.querySelector('[data-go-dad]')?.addEventListener('click', () => document.querySelector('.nav [data-go="dad"]')?.click());
   root.querySelector('[data-stage]').onclick = () => stageSheet(canon);
   root.querySelector('[data-nextup]')?.addEventListener('click', () => nu.gap ? taskSheet(canon, nu.gap) : go('todo'));
+  root.querySelector('[data-think]')?.addEventListener('click', () => thinkSheet());
+}
+
+function thinkSheet() {
+  openSheet(thinkSheetHtml({ loading: true }), async (sheet, close) => {
+    let state;
+    try { const d = await fetchThink({ whose: 'family' }); state = { paras: d.paras, ask: d.ask }; }
+    catch (e) { state = { error: e.message }; }
+    if (!sheet.isConnected) return;
+    sheet.innerHTML = thinkSheetHtml(state);
+    sheet.querySelectorAll('[data-close]').forEach(b => b.onclick = close);
+    requestAnimationFrame(() => fitScreen(sheet));
+  });
 }
 
 /* ---------------- stage + appointment sheet ---------------- */
@@ -156,7 +174,7 @@ function apptIso(s) {
 function bar(def, value) {
   const { min, max, marks = [] } = def.scale;
   const pos = v => Math.max(0, Math.min(100, ((v - min) / (max - min)) * 100));
-  return `<div class="rbar" aria-hidden="true">
+  return `<div class="rbar drop" aria-hidden="true">
     <div class="rtrack">${(def.zones || []).map(([a, b, t]) => `<span class="z ${t}" style="left:${pos(a)}%;width:${pos(b) - pos(a)}%"></span>`).join('')}</div>
     ${value !== null ? `<span class="rmark" style="left:${pos(value)}%"></span>` : ''}
     <div class="rticks">${marks.map(v => `<span style="left:${pos(v)}%">${v}</span>`).join('')}</div>
@@ -167,7 +185,7 @@ function extraFor(c, m) {
   if (c.key === 'cac' && c.hit.vessels && Object.keys(c.hit.vessels).length) {
     const v = c.hit.vessels, names = { LAD: 'Front artery (LAD)', LM: 'Left main', LCx: 'Side artery (LCx)', RCA: 'Right artery (RCA)' };
     const max = Math.max(...Object.values(v));
-    return `<div class="vessels">${Object.entries(v).sort((a, b) => b[1] - a[1]).map(([k, n]) =>
+    return `<div class="vessels drop">${Object.entries(v).sort((a, b) => b[1] - a[1]).map(([k, n]) =>
       `<div class="vrow ${k === 'LM' ? 'lm' : ''}"><span>${names[k] || k}</span><span class="vbar"><i style="width:${(n / max) * 100}%"></i></span><b>${Math.round(n)}</b></div>`).join('')}</div>
       ${c.hit.percentile ? `<p class="meta drop">More calcium than ${esc(c.hit.percentile.replace(/(\d+)(st|nd|rd|th)/g, '$1'))} out of every 100 men his age.</p>` : ''}`;
   }
@@ -203,7 +221,7 @@ function resultsView(canon) {
       <p>${esc(c.def.meaning(c.value, c.ctx))}</p>
       ${extraFor(c, m)}
       <p class="why drop">${esc(typeof c.def.why === 'function' ? c.def.why(c.ctx) : c.def.why)}</p>`;
-  const foot = `<div class="mfoot"><button class="pill" data-ask>Ask about this</button><button class="pill" data-photo>+ Photo</button><span class="meta">${src}${c.def.ref ? ` · <a href="${esc(REF_URLS[c.def.ref] || '#')}" target="_blank" rel="noopener">evidence</a>` : ''}</span></div>`;
+  const foot = `<div class="mfoot"><button class="pill" data-ask>Ask about this</button><button class="pill" data-photo>+ Photo</button><span class="meta">${src}${c.def.ref ? ` · <a class="evlink" href="${esc(REF_URLS[c.def.ref] || '#')}" target="_blank" rel="noopener">evidence</a>` : ''}</span></div>`;
 
   root.innerHTML = spokeHead('Results') + `
     <div class="chipnav" role="tablist">${cards.map((x, k) => `<button role="tab" aria-selected="${k === resultIdx}" data-k="${k}"><i class="dot ${x.missing ? 'none' : x.tone}"></i>${esc(x.def.short)}</button>`).join('')}</div>
@@ -484,23 +502,19 @@ const URG = { emergency: ['Emergency', 'hot'], urgent: ['Today', 'hot'], soon: [
 
 function historyView(canon) {
   const ev = historyEvents(canon, { him: him() });
-  const pages = chunk(ev, innerHeight < 700 ? 4 : 5);
-  hPage = Math.min(hPage, pages.length - 1);
   let lastDate = '';
+  // All of it in one deck: as many as fit, then Back and Next. Never cut off.
   root.innerHTML = spokeHead('History') + `
-    <article class="card"><div class="fit">
-      <div class="timeline">${pages[hPage].map(e => {
+    <article class="card"><div class="timeline" data-deck>${ev.map(e => {
         const head = e.date !== lastDate ? `<p class="t-date">${esc(e.date || 'Undated')}</p>` : '';
         lastDate = e.date;
         const [kLabel, kTone] = KIND[e.kind] || KIND.note;
         const u = URG[e.urgency];
-        return `${head}<button class="ev ${e.kind === 'concern' ? 'tap' : ''}" ${e.kind === 'concern' ? `data-concern="${esc(e.concern)}"` : 'tabindex="-1"'}>
+        return `<div class="t-item">${head}<button class="ev ${e.kind === 'concern' ? 'tap' : ''}" ${e.kind === 'concern' ? `data-concern="${esc(e.concern)}"` : 'tabindex="-1"'}>
           <i class="ev-kind ${kTone}">${kLabel}</i>
           <span class="ev-body"><b>${esc(e.title)}${e.count > 1 ? ` (${e.count}x)` : ''}</b>${u ? ` <i class="chip ${u[1]}">${u[0]}</i>` : ''}<span>${esc(e.detail)}</span>${e.answer ? `<span class="ev-ans">${esc(e.answer)}</span>` : ''}</span>
-        </button>`;
-      }).join('') || '<p class="soft">Nothing recorded yet.</p>'}</div>
-    </div>${pagerFoot(hPage, pages.length)}</article>`;
+        </button></div>`;
+      }).join('') || '<p class="soft">Nothing recorded yet.</p>'}</div></article>`;
   root.querySelector('[data-back]').onclick = () => go('home');
-  wirePager(pages.length, () => hPage, v => { hPage = v; });
   root.querySelectorAll('[data-concern]').forEach(b => b.onclick = () => ctx.openAsk(b.dataset.concern));
 }

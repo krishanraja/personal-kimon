@@ -18,6 +18,10 @@ import { showWhatsNew } from './whats-new.js';
 import { leffySvg } from './leffy.js';
 import { pendingDocs, INBOX_DONE } from './inbox-model.js';
 import { MED_CATALOG, MED_WHEN, NOT_SURE, strengthsOf, inCatalog } from './med-catalog.js';
+import { picture } from './picture-model.js';
+import { pictureCard, fetchThink } from './picture-view.js';
+import { spark, ring } from './viz.js';
+import { fitScreen, wireDecks } from './fit.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -191,6 +195,7 @@ function frame({ eyebrow = '', title, back = null, body, act = '', tabId = tab, 
     <nav class="j-nav" aria-label="Sections">${t('today', 'journal', 'Today')}${t('health', 'trend', 'Health')}${t('meds', 'pill', 'Medicines')}${t('leffy', 'leffy', 'Ask Leffy')}</nav>`;
   app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
   if (back) $('[data-back]').onclick = back;
+  requestAnimationFrame(() => fitScreen($('.j-main')));
   if (staleLine) $('[data-stale]').onclick = () => retryLoad();
 }
 function go(id) {
@@ -304,18 +309,35 @@ function todayScreen() {
   else if ((slot = todaySlot())) act = slot.kind === 'checkin' ? primary('Weekly check-in', 'body', 'data-checkin') : primary('One quick question', 'q', 'data-quick');
   else act = primary('Add another reading', 'plus', 'data-add');
 
+  const pic = canon && rec !== 'none' ? picture(canon, new Date(), { whose: 'kimon' }) : null;
+  const rsAll = readings();
+  const days14 = [...Array(14)].map((_, i) => { const k = melbDay(Date.now() - (13 - i) * 86400000); const day = rsAll.filter(x => melbDay(x.at) === k); return day.length ? Math.round(day.reduce((a, x) => a + x.sys, 0) / day.length) : null; });
+  const tabSet = tabletsDays();
+  const tab7 = [...Array(7)].filter((_, i) => tabSet.has(melbDay(Date.now() - i * 86400000))).length;
   const d = new Date();
   frame({
     eyebrow: d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: TZ }),
     title: d.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: TZ }),
     tabId: 'today', stale: isStale(),
-    body: `${s.newDoc ? newDocCard(s.newDoc) : weekStrip()}
-      <section class="j-card j-page" aria-label="Today">
-        <div class="j-page-h"><b>Today</b>${head}</div>
-        <button class="j-row" data-readings><span class="j-ic bp">${ic('gauge', 's20')}</span><span class="j-tx">${bp}</span>${bpChip}</button>
-        <button class="j-row" data-meds><span class="j-ic tabl">${ic('pill', 's20')}</span><span class="j-tx">${tb}</span>${tbChip}</button>
-        <button class="j-row" data-talk><span class="j-ic fam">${ic('chat', 's20')}</span><span class="j-tx">${fam}</span>${famChip}</button>
+    body: `${s.newDoc ? newDocCard(s.newDoc) : ''}${picTile(pic)}
+      <section class="jt-grid" aria-label="Today"${pic?.urgency === 'emergency' ? ' data-shed="1"' : ''}>
+        <button class="jt bp wide" data-readings aria-label="${esc(r ? `Blood pressure today ${r.sys} over ${r.dia}` : 'Blood pressure: no reading today yet')}">
+          <span class="jt-h">Blood pressure${bpChip}</span>
+          <span class="jt-row">${r ? `<b class="jt-fig">${r.sys}/${r.dia}</b>` : `<b class="jt-fig dim">${s.last ? `${s.last.sys}/${s.last.dia}` : 'None yet'}</b>`}<span class="jt-vz">${spark(days14, { w: 120, h: 44 })}</span></span>
+          <span class="jt-sub">${r ? (rStatus === 'wait' ? 'Waiting to send' : `Measured ${esc(timeOf(r.at))}`) : s.last ? `Last: ${esc(whenLabel(s.last.at).replace(/^./, c => c.toLowerCase()))}` : rec === 'none' ? 'Past readings not loaded' : 'Add your first one'}</span>
+        </button>
+        <button class="jt tabl" data-meds aria-label="Today's tablets">
+          <span class="jt-h">Tablets</span>
+          <span class="jt-row"><b class="jt-fig sm">${rec === 'none' ? 'Not loaded' : s.meds.empty || !s.toTick ? 'None' : s.took ? 'Ticked' : 'To do'}</b><span class="jt-vz">${s.toTick ? ring(tab7 / 7) : ''}</span></span>
+          <span class="jt-sub">${s.toTick ? `${tab7} of 7 days` : 'none every day'}</span>
+        </button>
+        <button class="jt fam" data-talk aria-label="Family">
+          <span class="jt-h">Family</span>
+          <span class="jt-msg">${s.nudge ? `“${esc(s.nudge.text)}”` : sentToday ? 'Sent today' : 'Say hello'}</span>
+          <span class="jt-sub">${s.nudge ? `From ${esc(/^(app|)$/i.test(s.nudge.from) ? 'family' : s.nudge.from)}` : 'Tap to talk'}</span>
+        </button>
       </section>
+      <p class="jt-status" data-shed="1">${head}</p>
 `,
     act,
   });
@@ -342,12 +364,52 @@ function todayScreen() {
   // the button. Once ticked, it opens the list.
   on('[data-meds]', () => (rec !== 'none' && s.toTick && !s.took ? tick() : medsScreen()));
   on('[data-talk]', () => talk());
+  on('[data-picture]', () => pictureScreen());
   on('[data-flush]', async () => {
     const b = $('[data-flush]'); b.disabled = true; b.lastChild.textContent = 'Sending…';
     const res = await flush(); await load(); todayScreen();
     if (res.left) toast('Still offline. It stays on this phone and sends by itself.');
   });
   on('[data-took]', () => tick());
+}
+
+/* ---------- his picture ---------- */
+// One calm line on Today: the top item of his picture. Red only for an
+// emergency the rules found; nothing here ever lowers what the rules say.
+function picTile(pic) {
+  if (!pic || !pic.items.length) return '';
+  const x = pic.items[0];
+  if (x.kind === 'emergency') return `<a class="j-card jt-pic em" href="tel:000"><span class="jt-h">Emergency</span><b class="jt-pic-h">Call 000 now.</b><span class="jt-sub">You logged chest pain. Sit down and call.</span></a>`;
+  return `<button class="j-card jt-pic${x.kind === 'watching' ? ' watch' : ''}" data-picture data-shed="3" aria-label="Your picture: ${esc(x.headline)}">
+    <span class="jt-h">${x.kind === 'watching' ? 'Watching' : 'Your picture'}<span class="jt-more">${pic.items.length > 1 ? `${pic.items.length} things` : ''}${ic('chev', 's16')}</span></span>
+    <span class="jt-pic-h">${esc(x.headline)}</span></button>`;
+}
+
+let picBack = () => todayScreen();
+function pictureScreen(back = null) {
+  app.dataset.tabroot = '';
+  if (back) picBack = back; else if (back === null && arguments.length === 0) picBack = () => todayScreen();
+  const pic = picture(canon || {}, new Date(), { whose: 'kimon' });
+  frame({
+    title: 'Your picture', back: () => picBack(), tabId: 'today',
+    body: `<div class="j-pics" data-deck>${pic.top.map(x => pictureCard(x, { big: true })).join('')}</div>`,
+    act: primary('Think it through', 'leffy', 'data-think'),
+  });
+  on('[data-think]', () => thinkScreen());
+}
+
+async function thinkScreen() {
+  app.dataset.tabroot = '';
+  frame({ title: 'Think it through', back: () => pictureScreen(picBack), tabId: 'today', body: `<p class="j-note">Leffy is reading your picture as a whole.</p>` });
+  let d;
+  try { d = await fetchThink({ whose: 'kimon' }); }
+  catch (e) { frame({ title: 'Think it through', back: () => pictureScreen(picBack), tabId: 'today', body: `<p class="j-note">${esc(e.message)}</p>`, act: primary('Try again', 'q', 'data-again') }); on('[data-again]', () => thinkScreen()); return; }
+  frame({
+    title: 'Think it through', back: () => pictureScreen(picBack), tabId: 'today',
+    body: `<div class="j-pics" data-deck>${d.paras.map(p => `<p class="j-card jt-para">${esc(p)}</p>`).join('')}${d.ask ? `<div class="j-card jt-para ask"><span class="jt-h">Ask next</span>${esc(d.ask)}</div>` : ''}</div>`,
+    act: d.ask ? primary('Ask Leffy this', 'leffy', 'data-askit') : '',
+  });
+  on('[data-askit]', () => { handAsk(sessionStorage, d.ask); location.assign('/?full=1&leffy=1'); });
 }
 
 /* ---------- blood pressure entry ---------- */
@@ -556,7 +618,8 @@ function healthScreen() {
     eyebrow: recordState() === 'none' ? 'Not loaded' : recordState() === 'copy' ? `Copy from ${timeOf(loadedAt)}` : '', title: 'Health', tabId: 'health', stale: isStale(),
     body: `<section class="j-card j-chart tap" data-readings role="button" tabindex="0" aria-label="Blood pressure, last 30 days. Open all ${all.length} readings">
         <div class="j-chart-h"><b>Blood pressure</b><span>${all.length ? `All ${all.length} readings` : 'Last 30 days'}${ic('chev', 's16')}</span></div>${chart}</section>
-      <section class="j-card j-page">
+      <section class="j-card j-page j-rows" data-deck>
+        ${canon && recordState() !== 'none' && picture(canon, new Date(), { whose: 'kimon' }).items.length ? `<button class="j-row short" data-picture><span class="j-ic bp">${ic('trend', 's20')}</span><span class="j-tx"><b>Your picture</b><small>What your record adds up to</small></span>${ic('chev', 's16 chev')}</button>` : ''}
         <button class="j-row short" data-doctor><span class="j-ic bp">${ic('doctor', 's20')}</span><span class="j-tx"><b>For my doctor</b><small>${nq ? `${nq} question${nq === 1 ? '' : 's'} to ask, and your numbers` : 'Your numbers on one page'}</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row short" data-letters><span class="j-ic bp">${ic('doc', 's20')}</span><span class="j-tx"><b>Letters and results</b><small>${esc(docLine)}</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row short" data-photo><span class="j-ic tabl">${ic('cam', 's20')}</span><span class="j-tx"><b>Photo of a result</b><small>Test, scan, letter or monitor</small></span>${ic('chev', 's16 chev')}</button>
@@ -567,6 +630,7 @@ function healthScreen() {
   on('[data-readings]', () => readingsScreen(() => healthScreen()));
   $('[data-readings]')?.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); readingsScreen(() => healthScreen()); } });
   on('[data-doctor]', () => doctorScreen());
+  on('[data-picture]', () => pictureScreen(() => healthScreen()));
   on('[data-letters]', () => lettersScreen());
   on('[data-photo]', () => photoResult());
   on('[data-feel]', () => feelingScreen());
@@ -584,7 +648,7 @@ const docHow = d => d.from === 'record' ? `${d.rows.length} result${d.rows.lengt
 
 // Today's card, in the week strip's slot until he opens it (or closes it).
 function newDocCard(d) {
-  return `<section class="j-card j-newdoc" aria-label="New in your record">
+  return `<section class="j-card j-newdoc" data-shed="2" aria-label="New in your record">
       <button class="j-newdoc-go" data-newdoc>${lf()}<span class="j-tx"><span class="eyebrow">New in your record</span><b>${esc(d.yours)} is in.</b><small>Leffy read it for you.</small></span>${ic('chev', 's16 chev')}</button>
       <button class="j-newdoc-x" data-newdoc-x aria-label="Close. You can find it under Health, Letters and results.">${ic('x', 's20')}</button>
     </section>`;

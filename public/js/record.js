@@ -2,6 +2,7 @@
 // Everything the user sees is derived from the sheet canon; nothing is mocked.
 import { extract, resultCards, situation, fmtDate, daysUntil, STAGES, LIPID_EXTRAS, REF_URLS, ldlContext } from './metrics.js';
 import { plainTask, taskGroup, taskHow, taskStatus, groupsFor, historyEvents } from './record-model.js';
+import { latestUpdate } from './kimon-model.js';
 
 let ctx, root, view = 'home', resultIdx = 0, todoGroup = null, qPage = 0, hPage = 0;
 
@@ -55,7 +56,7 @@ function home(canon) {
   const openGaps = gaps.filter(g => g.status !== 'closed');
   const qs = canon.questions || [];
   const answered = qs.filter(q => q.status === 'answered').length;
-  const lastEvent = [...(canon.notes || []).map(n => n.tsUTC), ...(canon.checkins || []).map(c => c.tsUTC)].sort().pop();
+  const lastEvent = latestUpdate(canon);
   const ldl = ldlContext(canon, m);
   const cards = resultCards(m, { ldl }).filter(c => !c.missing).slice(0, 2);
   const d = st.appt ? daysUntil(st.appt) : null;

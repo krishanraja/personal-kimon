@@ -7,7 +7,8 @@ import { pickPhoto, shrink } from './photo.js';
 import { fmtDate, bpSeries, bpInsight, daysUntil, monthLine, changeWords } from './metrics.js';
 import { triage } from './triage.js';
 import { removalNote, liveNotes, REMOVABLE, loadFailure, staleCopy, APP_TAGS } from './kimon-model.js';
-import { documents, newDocument, docAsk, docShareText } from './record-model.js';
+import { documents, newDocument, docAsk, docShareText, sentences } from './record-model.js';
+import { handAsk } from './handoff.js';
 import { SYMPTOMS, WHEN, SEVERITY, BODY_CHECK, TAGS, symptomLevel, checkLevel, noteText, melbDay, pendingNudge, tabletDays } from './kimon-model.js';
 import { currentMeds, dailyMeds, medLine, needsCheck, CONFIRM_TAG, MED_CHECK_TAG } from './meds-model.js';
 import { createOutbox, newOpId } from './outbox.js';
@@ -616,13 +617,17 @@ function docScreen(d, back, page = 0, pages = null) {
   app.dataset.tabroot = '';
   markDocSeen(d.id);
   if (!d.read || !(d.read.summary || d.read.meaning)) return docRows(d, back);
-  const said = String(d.read.meaning || '').match(/[^.!?]+(?:[.!?]+["”’)]?|$)\s*/g)?.map(x => x.trim()).filter(Boolean) || [];
+  const said = sentences(d.read.meaning);
   const [from, to] = pages ? pages[page] : [0, said.length];
-  const many = pages && pages.length > 1;
+  const many = pages && pages.length > 1, last = many && page === pages.length - 1;
   frame({
-    eyebrow: fmtDate(d.day, { year: true }), title: d.title, tabId: 'health', back,
-    body: `<section class="j-card j-lcard">${lf()}<div>${page === 0 && d.read.summary ? `<b>${esc(d.read.summary)}</b>` : `<b>What Leffy read${many ? ' (continued)' : ''}</b>`}${said.slice(from, to).length ? `<p>${esc(said.slice(from, to).join(' '))}</p>` : ''}</div></section>
-      ${many ? `<div class="j-foot"><span>${page + 1} of ${pages.length}</span><span>${page > 0 ? '<button data-prev>Back</button>' : ''}${page < pages.length - 1 ? ' <button data-next>More</button>' : ''}</span></div>` : ''}
+    // On a later page the header's back arrow goes to the page before, so the
+    // last page needs no Back of its own.
+    eyebrow: fmtDate(d.day, { year: true }), title: d.title, tabId: 'health', back: page > 0 ? () => docScreen(d, back, page - 1, pages) : back,
+    // Every page says these are Leffy's words, so his summary is never taken
+    // for the doctor's.
+    body: `<section class="j-card j-lcard">${lf()}<div><b>What Leffy read${page > 0 ? ' (continued)' : ''}</b>${page === 0 && d.read.summary ? `<p class="j-lsum">${esc(d.read.summary)}</p>` : ''}${said.slice(from, to).length ? `<p>${esc(said.slice(from, to).join(' '))}</p>` : ''}</div></section>
+      ${many ? `<div class="j-foot"><span>${page + 1} of ${pages.length}</span><span>${page > 0 && !last ? '<button data-prev>Back</button>' : ''}${!last ? ' <button data-next>Read more</button>' : ''}</span></div>` : ''}
       <section class="j-card j-page">
         <button class="j-row short" data-rows><span class="j-ic tabl">${ic('list', 's20')}</span><span class="j-tx"><b>What the report says</b><small>${d.rows.length ? `${d.rows.length} line${d.rows.length === 1 ? '' : 's'}, word for word` : 'Nothing saved from it'}</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row short" data-askdoc><span class="j-ic fam">${ic('leffy', 's20')}</span><span class="j-tx"><b>Ask Leffy about this</b><small>In your own words</small></span>${ic('chev', 's16 chev')}</button>
@@ -682,8 +687,10 @@ function docRows(d, back, page = 0, pages = null) {
   on('[data-askdoc]', () => askAboutDoc(d));
   on('[data-share]', () => shareDoc(d));
 }
-// Leffy's chat opens with his question already asked, in his own words.
-function askAboutDoc(d) { location.assign(`/?full=1&leffy=1&ask=${encodeURIComponent(docAsk(d))}`); }
+// Leffy's chat opens with his question already asked, in his own words. The
+// question goes through this tab's sessionStorage (handoff.js), never the
+// address, so no link can make him ask anything.
+function askAboutDoc(d) { handAsk(sessionStorage, docAsk(d)); location.assign('/?full=1&leffy=1'); }
 async function shareDoc(d) {
   const text = docShareText(d);
   try {

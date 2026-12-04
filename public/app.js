@@ -4,6 +4,7 @@ import { currentMeds, medLine } from '/js/meds-model.js';
 import { mountRecord, refreshRecord, recordHome, openSheet } from '/js/record.js';
 import { extract, resultCards, situation, fmtDate, STAGES, ldlContext } from '/js/metrics.js';
 import { plainTask } from '/js/record-model.js';
+import { takeAsk } from '/js/handoff.js';
 import { mountDad, refreshDad, dadHome } from '/js/dad.js';
 import { resultsText } from '/js/speech.js';
 import { canRecord, startRecording, transcribeBlob } from '/js/recorder.js';
@@ -189,14 +190,16 @@ async function boot() {
   $('#login').hidden = true; $('#app').hidden = false;
   buildCheck(); buildRecord(); buildDad(); buildChat();
   // Kimon's "Ask Leffy" tab: open straight on the chat with his own four tabs.
-  if (isKimon() && new URLSearchParams(location.search).has('leffy')) kimonLeffy(new URLSearchParams(location.search).get('ask'));
+  // A question he chose comes from this tab's sessionStorage, read once;
+  // never from the address, so no link can ask Leffy anything in his name.
+  if (isKimon() && new URLSearchParams(location.search).has('leffy')) kimonLeffy(takeAsk(sessionStorage));
   await flushQueue();
   loadCanon();
   checkPending();
 }
 
 // ask: a question he chose in his own app (a letter's "Ask Leffy about
-// this"), asked once; the address loses it so a reload never asks again.
+// this"), handed over in sessionStorage (handoff.js) and asked once.
 function kimonLeffy(ask = '') {
   const ico = { today: '<path d="M6 3.5h11a2 2 0 0 1 2 2v15H7.5A2.5 2.5 0 0 1 5 18V4.5a1 1 0 0 1 1-1z"/><path d="M5 18a2.5 2.5 0 0 1 2.5-2.5H19"/><path d="M9 7.5h6M9 11h4"/>', health: '<path d="M3 12h4l2-5 4 10 2-5h6"/>', meds: '<path d="M10.6 20.1a4.9 4.9 0 0 1-6.9-6.9l9.5-9.5a4.9 4.9 0 0 1 6.9 6.9z"/><path d="M8.4 8.4l7.2 7.2"/>' };
   const nav = document.querySelector('.nav');
@@ -204,7 +207,7 @@ function kimonLeffy(ask = '') {
     + `<button class="nav-btn" data-go="ask" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.6 4.4L16 9l-4.4 1.6L10 15l-1.6-4.4L4 9l4.4-1.6zM18 13l.9 2.1L21 16l-2.1.9L18 19l-.9-2.1L15 16l2.1-.9z"/></svg><span>Ask Leffy</span></button>`;
   $('#homeBtn').hidden = true;
   go('ask');
-  if (ask) { history.replaceState(null, '', '/?full=1&leffy=1'); sendToChat(String(ask).slice(0, 600)); }
+  if (ask) sendToChat(String(ask).slice(0, 600));
 }
 
 /* ---------------- tabs ---------------- */

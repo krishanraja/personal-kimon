@@ -337,6 +337,7 @@ body.kb .j-act { position: fixed; z-index: 5; left: max(16px, calc(50% - 244px))
 .j-leffy svg { width: 48px; height: 48px; border-radius: 50%; display: block; }
 .j-lcard b { display: block; font-size: 16px; line-height: 21px; font-weight: 650; }
 .j-lcard p { font-size: 15px; line-height: 20px; color: var(--ink); margin-top: 3px; }
+.j-lcard p.j-lsum { font-weight: 650; }
 .j-done { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 14px; align-items: start; }
 .j-done .seal { width: 44px; height: 44px; border-radius: 50%; background: var(--j-ok); color: #fff; display: grid; place-items: center; }
 .j-done .seal.wait { background: var(--j-wait); }

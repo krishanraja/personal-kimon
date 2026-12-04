@@ -108,7 +108,9 @@ const LEVEL_RANK = { routine: 0, soon: 1, urgent: 2, emergency: 3 };
 
 // What the family monitor shows: alerts, this week's logs, habits kept.
 export function monitor(canon, now = new Date()) {
-  const notes = (canon.notes || []).filter(n => n.by !== 'claude-test');
+  // Notes the app writes by itself (a record that would not load) are not
+  // something he did: they never count as him being seen.
+  const notes = (canon.notes || []).filter(n => n.by !== 'claude-test' && !APP_TAGS.includes(n.tag));
   const weekAgo = now.getTime() - 7 * 86400000;
   const recent = notes.filter(n => new Date(n.tsUTC).getTime() >= weekAgo);
   const logs = recent.filter(n => n.tag === TAGS.symptom).map(n => ({ ts: n.tsUTC, ...noteData(n), summary: noteSummary(n) }));
@@ -168,6 +170,11 @@ export function loadFailure(prevKey, loadedAt, kind) {
 }
 // The copy on this phone is stale when the server has not answered this
 // session and the copy is more than a day old.
+// The family's "latest update": the newest note or check-in, leaving out
+// notes the app wrote by itself.
+export function latestUpdate(canon = {}) {
+  return [...(canon.notes || []).filter(n => !APP_TAGS.includes(n.tag)).map(n => n.tsUTC), ...(canon.checkins || []).map(c => c.tsUTC)].filter(Boolean).sort().pop();
+}
 export function staleCopy({ fresh, loadedAt }, now = new Date()) {
   if (fresh || !loadedAt) return false;
   const t = new Date(loadedAt).getTime();

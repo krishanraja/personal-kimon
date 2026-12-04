@@ -3,8 +3,10 @@
 // Invented data only: this repo is public.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { documents, newDocument, docAsk, docShareText, docKind, historyEvents } from '../public/js/record-model.js';
-import { noteText, noteData, loadFailedNote, loadFailure, staleCopy, weeklyKimonEntries, LOAD_FAILED } from '../public/js/kimon-model.js';
+import { documents, newDocument, docAsk, docShareText, docKind, historyEvents, sentences } from '../public/js/record-model.js';
+import { noteText, noteData, loadFailedNote, loadFailure, staleCopy, weeklyKimonEntries, LOAD_FAILED, monitor, latestUpdate } from '../public/js/kimon-model.js';
+import { handAsk, takeAsk } from '../public/js/handoff.js';
+import { readFileSync } from 'node:fs';
 import { WHATS_NEW } from '../public/js/whats-new.js';
 
 const NOW = new Date('2026-12-04T02:00:00Z');
@@ -137,4 +139,90 @@ test("What's new: one item for letters and results, plain, no em dashes", () => 
   assert.equal(it.action, 'letters');
   assert.equal(WHATS_NEW[0].id, '2026-12-letters');
   assert.doesNotMatch(JSON.stringify(it), /—/);
+});
+
+// Review fixes (PR 21).
+test('a letter with an HbA1c line never takes the read of an HbA1c photo', () => {
+  const c = canon();
+  c.testResults = c.testResults.map(r => (r.id === 'doc-20261117-3' ? { ...r, test: 'HbA1c' } : r));
+  c.notes = c.notes.filter(n => !/cardiologist/i.test(n.text)); // the letter has no read of its own
+  const docs = documents(c);
+  const letter = docs.find(d => d.id === 'doc-20261117');
+  assert.equal(letter.read, null, 'the photo read is not the letter');
+  const photo = docs.find(d => d.from === 'photo');
+  assert.ok(photo, 'the photo keeps its own read');
+  assert.deepEqual(photo.rows.map(r => [r.test, r.date]), [['HbA1c', '2026-11-28']], 'and its own row, not an orphan');
+  assert.ok(!docs.some(d => d.from === 'record' && d.rows.some(r => r.test === 'HbA1c')), 'no orphaned HbA1c row');
+});
+
+test('a read with no source takes a letter only when most of its tests are the letter\'s', () => {
+  const base = canon();
+  base.notes = [];
+  const read = tests => note('result-read', 'A read', { summary: 'An invented read.', meaning: 'Invented.', tests }, '2026-11-18T00:00:00.000Z', 'Krish');
+  const one = { ...base, notes: [read(['Invented finding 1', 'Something else', 'Another thing'])] };
+  assert.equal(documents(one).find(d => d.id === 'doc-20261117').read, null, 'one shared name of three is not enough');
+  const most = { ...base, notes: [read(['Invented finding 1', 'Invented finding 2', 'Another thing'])] };
+  assert.equal(documents(most).find(d => d.id === 'doc-20261117').read.summary, 'An invented read.');
+  const named = { ...base, notes: [note('result-read', 'A read', { summary: 'Named.', tests: ['Something else'], doc: 'doc-20261117' }, '2026-11-18T00:00:00.000Z', 'Krish')] };
+  assert.equal(documents(named).find(d => d.id === 'doc-20261117').read.summary, 'Named.');
+});
+
+test('day gaps are real days across a month end', () => {
+  // A letter from 25 Nov whose read (no tests named) was written on 2 Dec.
+  const c = {
+    testResults: [{ date: '2026-11-25', test: 'Invented line', result: 'Invented wording', lab: 'Example Cardiology', id: 'doc-20261125-1' }],
+    notes: [note('result-read', 'Letter', { summary: 'Seven days later.', meaning: 'Invented.', source: 'pdf' }, '2026-12-02T09:00:00.000Z', 'Krish')],
+  };
+  assert.equal(documents(c).find(d => d.id === 'doc-20261125').read.summary, 'Seven days later.');
+  // Sixteen days later is too late, across a month end too.
+  c.notes[0].tsUTC = '2026-12-11T09:00:00.000Z';
+  assert.equal(documents(c).find(d => d.id === 'doc-20261125').read, null);
+  // A photo read on 30 Nov keeps a row dated the next day, 1 Dec.
+  const p = {
+    testResults: [{ date: '2026-12-01', test: 'HbA1c', result: '5.4% (invented)', lab: 'Example Lab', notes: 'From a photo, read by AI', source: 'Kimon' }],
+    notes: [note('result-read', 'Photo of a result: An HbA1c test. Leffy: Normal.', { summary: 'An HbA1c test.', meaning: 'Normal.', tests: ['HbA1c'] }, '2026-11-30T22:00:00.000Z')],
+  };
+  const docs = documents(p);
+  assert.equal(docs.length, 1);
+  assert.deepEqual(docs[0].rows.map(r => r.date), ['2026-12-01']);
+});
+
+test('load-failed notes never count as the family\'s "last seen" or "latest update"', () => {
+  const c = {
+    notes: [
+      note('kimon-says', 'KIMON SAYS: invented', {}, '2026-12-01T00:00:00.000Z'),
+      note(LOAD_FAILED, 'LOAD FAILED', { kind: 'timeout' }, '2026-12-03T00:00:00.000Z'),
+    ],
+    checkins: [{ tsUTC: '2026-11-30T00:00:00.000Z', by: 'Kimon' }],
+  };
+  assert.equal(monitor(c, NOW).lastSeen, '2026-12-01T00:00:00.000Z');
+  assert.equal(latestUpdate(c), '2026-12-01T00:00:00.000Z');
+  assert.equal(latestUpdate({ notes: [c.notes[1]] }), undefined);
+});
+
+test('a question in the address sends nothing; one handed over in the app is asked once', () => {
+  const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), m }; };
+  const s = mem();
+  // Only sessionStorage is read: a link like /?full=1&leffy=1&ask=... asks nothing.
+  assert.equal(takeAsk(s), '');
+  const src = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\.get\(\s*['"]ask['"]\s*\)/, 'app.js never reads a question from the address');
+  assert.match(src, /kimonLeffy\(takeAsk\(sessionStorage\)\)/);
+  const me = readFileSync(new URL('../public/js/me.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(me, /[?&]ask=/, 'me.js never puts a question in the address');
+  // His own tap: handed over, asked once, then gone.
+  const letter = documents(canon()).find(d => d.id === 'doc-20261117');
+  const t = 1_000_000;
+  assert.equal(handAsk(s, docAsk(letter), t), true);
+  assert.equal(takeAsk(s, t + 2000), docAsk(letter));
+  assert.equal(takeAsk(s, t + 3000), '', 'a reload never asks again');
+  // A stale hand-over (more than five minutes) is dropped, not asked.
+  handAsk(s, 'Old question', t);
+  assert.equal(takeAsk(s, t + 6 * 60000), '');
+  assert.equal(s.m.size, 0);
+});
+
+test("Leffy's read pages by whole sentences and never splits a number", () => {
+  assert.deepEqual(sentences('Bring your LDL under 1.4 mmol/L. Keep going! Is that "fine?" Yes'), ['Bring your LDL under 1.4 mmol/L.', 'Keep going!', 'Is that "fine?"', 'Yes']);
+  assert.deepEqual(sentences(''), []);
 });

@@ -13,8 +13,15 @@
   (`loadFailure` in `public/js/kimon-model.js`). Those notes are left out of
   `weeklyKimonEntries`, the family history and Leffy's context. Look for them
   at the next check-up: they say whether his phone fails to load the record.
-- "Ask Leffy about this" opens `/?full=1&leffy=1&ask=...`; `kimonLeffy` asks
-  it once and drops it from the address.
+- "Ask Leffy about this" hands the question over in this tab's
+  sessionStorage (`handAsk`/`takeAsk` in `public/js/handoff.js`) and opens
+  `/?full=1&leffy=1`; `kimonLeffy` asks it once. The address never carries a
+  question: a link must not be able to ask Leffy anything as Kimon.
+- A letter (`doc-*` rows) takes a read only when the read is a letter's
+  (source `pdf`), names the letter, or most of its tests are the letter's; a
+  photo or emailed document keeps its own read. Day gaps are real days.
+- Load-failed notes never count as the family's "last seen" (`monitor`) or
+  "latest update" (`latestUpdate`).
 - The Health chart now shares its room with five rows (floor 126px).
 - No Apps Script change, no sheet writes from this session, nothing sent.
 

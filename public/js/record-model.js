@@ -146,6 +146,9 @@ export const READ_TAG = RESULT_TAG;
 const isBpRow = r => !/^doc-/.test(String(r.id || '')) && /blood pressure|\bBP\b/i.test(`${r.test} ${r.notes || ''}`) && /\b\d{2,3}\s*\/\s*\d{2,3}\b/.test(String(r.result));
 const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
 const isoOf = k => (k ? String(k).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3') : '');
+// A date key (YYYYMMDD) as a count of days, so gaps across a month end are
+// real days: 25 Nov to 2 Dec is 7, never 77.
+const dayNo = k => (k ? Math.round(Date.UTC(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100) / 86400000) : 0);
 
 // What a document is, in plain words: its title, "your ..." and "my ...".
 export function docKind(text) {
@@ -192,17 +195,29 @@ export function documents(canon = {}) {
     const m = stem.match(/doc-(\d{4})(\d{2})(\d{2})/);
     const day = m ? `${m[1]}-${m[2]}-${m[3]}` : isoOf(Math.max(...rs.map(x => dateKey(x.date))));
     const names = new Set(rs.map(x => norm(x.test)));
-    // The read whose tests overlap most; else a letter's read (source pdf)
-    // written within two weeks of the letter.
+    // The read whose tests overlap most, taken only when it is this letter's:
+    // a letter's read (source pdf), one naming this letter, or one most of
+    // whose named tests are this letter's lines. A photo or an emailed
+    // document keeps its own read even when it shares a test name with the
+    // letter (an HbA1c photo is not the letter with an HbA1c line).
+    // Else a letter's read written within two weeks of the letter.
     let best = null, score = 0;
     reads.forEach((r, k) => {
       if (usedRead.has(k)) return;
-      const s = (Array.isArray(r.d.tests) ? r.d.tests : []).filter(t => names.has(norm(t))).length + (r.d.id === stem || r.d.doc === stem ? 100 : 0);
+      const tests = Array.isArray(r.d.tests) ? r.d.tests : [];
+      const shared = tests.filter(t => names.has(norm(t))).length;
+      const named = r.d.id === stem || r.d.doc === stem;
+      const mostly = fromOf(r) === 'letter' && shared * 2 > tests.length;
+      if (!(r.d.source === 'pdf' || named || mostly)) return;
+      const s = shared + (named ? 100 : 0);
       if (s > score) { best = k; score = s; }
     });
     if (best === null) {
-      const k0 = dateKey(day);
-      best = reads.findIndex((r, k) => !usedRead.has(k) && r.d.source === 'pdf' && dateKey(r.n.tsUTC) >= k0 && dateKey(r.n.tsUTC) - k0 <= 14);
+      const d0 = dayNo(dateKey(day));
+      best = reads.findIndex((r, k) => {
+        const gap = dayNo(dateKey(r.n.tsUTC)) - d0;
+        return !usedRead.has(k) && r.d.source === 'pdf' && gap >= 0 && gap <= 14;
+      });
       if (best < 0) best = null;
     }
     if (best !== null) usedRead.add(best);
@@ -220,7 +235,7 @@ export function documents(canon = {}) {
       rows.forEach((x, i) => {
         if (usedRow.has(i) || norm(x.test) !== norm(t)) return;
         const dk = dateKey(x.date);
-        if (readDay && dk > readDay + 1) return;
+        if (readDay && dayNo(dk) > dayNo(readDay) + 1) return;
         if (pick < 0 || dk > dateKey(rows[pick].date)) pick = i;
       });
       if (pick >= 0) { usedRow.add(pick); rs.push(rows[pick]); }
@@ -249,6 +264,12 @@ export function newDocument(docs = [], seen = [], now = new Date()) {
   return docs.filter(d => d.read && d.read.by && d.read.by !== 'Kimon' && !s.has(d.id)
     && now.getTime() - new Date(d.read.at).getTime() <= 60 * 86400000)
     .sort((a, b) => String(b.read.at).localeCompare(String(a.read.at)))[0] || null;
+}
+
+// Leffy's read in whole sentences, for paging. A sentence ends at . ! or ?
+// followed by a space or the end, so a number like 1.4 is never split.
+export function sentences(text) {
+  return String(text || '').split(/(?<=[.!?]+["”’)]?)\s+/).map(x => x.trim()).filter(Boolean);
 }
 
 // What Kimon sends Leffy from a document, in his own words.

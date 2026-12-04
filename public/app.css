@@ -835,3 +835,36 @@ a.nav-btn { text-decoration: none; }
   .mcard > .mfoot .meta { order: 0; flex: none; }
   .mcard > .mfoot { justify-content: flex-start; }
 }
+
+/* The picture, one card at a time (revision 2): all cards share one cell, so
+   the box is as tall as the tallest and nothing jumps or leaves a gap. */
+.pic-one { display: grid; flex: none; }
+.pic-slot { grid-area: 1 / 1; display: grid; min-width: 0; }
+.pic-slot[data-off] { visibility: hidden; }
+.pic-slot > .pic { height: 100%; align-content: start; }
+.pic-pager { order: 3; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.pic-arrow { width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; font-size: 26px; line-height: 1; color: var(--ink-2); }
+.pic-count { font-size: 13px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-pic { flex: none; }
+.home-side { flex: 1; }
+.home { display: flex; flex-direction: column; }
+.home-side .tiles { flex: 1 1 auto; max-height: none; grid-auto-rows: minmax(0, 1fr); }
+.home-side .tiles .tl { align-content: space-between; }
+@media (min-width: 900px) and (min-height: 521px), (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .home { display: grid; }
+  .home-pic { min-height: 0; }
+  .home-side .tiles { grid-auto-rows: min-content; flex: none; }
+}
+@media (min-width: 900px) and (min-height: 521px) {
+  .pic-one { display: flex; flex-direction: column; gap: 12px; }
+  .pic-slot[data-off] { visibility: visible; }
+  .pic-pager { display: none; }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .spokes { flex-wrap: nowrap; gap: 6px; }
+  .spokes .pillbtn { flex: 1 1 0; padding: 0 6px; font-size: 14px; min-width: 0; }
+  .home-side .tiles .tl { padding: 10px 14px; gap: 2px; }
+  .home-side .tiles .tl-fig { font-size: 26px; }
+  .home-side .tiles .vz-ring { width: 36px; height: 36px; }
+  .home-side .tiles .tl.wide .vz-spark { height: 34px; }
+}

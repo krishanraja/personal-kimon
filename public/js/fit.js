@@ -1,6 +1,7 @@
 // No scroll, on any screen. Two tools, applied after every render:
 // - A deck ([data-deck]) shows as many of its cards as fit, then Back and
 //   Next with "3 to 5 of 12". Swipe and the arrow keys turn it too.
+// - A box marked data-must-fit that overflows also counts as too tall.
 // - On a short screen, parts marked data-shed="1", "2"... drop out, lowest
 //   number first (the least important part carries 1), until it fits.
 // Text never shrinks to fit. The chat thread is the only place that scrolls.
@@ -68,7 +69,7 @@ export function fitScreen(scope) {
   const decks = () => [...scope.querySelectorAll('[data-deck]')].filter(d => !d.closest('[hidden]'));
   decks().forEach(layoutDeck);
   // A deck that cannot show even one card with its pager also counts as too tall.
-  const tight = () => over(scope) || decks().some(d => over(d));
+  const tight = () => over(scope) || decks().some(d => over(d)) || [...scope.querySelectorAll('[data-must-fit]')].some(el => !el.closest('[hidden]') && over(el));
   const order = [...scope.querySelectorAll('[data-shed]')].sort((a, b) => +a.dataset.shed - +b.dataset.shed);
   for (const el of order) {
     if (!tight()) break;

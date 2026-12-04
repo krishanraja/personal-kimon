@@ -15,10 +15,10 @@ function visual(x) {
 }
 
 // One item as a card. Red only for an emergency; an urgent log reads "Watching".
-export function pictureCard(x, { big = false } = {}) {
+export function pictureCard(x, { big = false, pager = null } = {}) {
   const tone = x.kind === 'emergency' ? 'em' : x.kind === 'watching' ? 'watch' : '';
   return `<article class="pic ${tone}${big ? ' big' : ''}" data-pic="${esc(x.id)}">
-    <div class="pic-top"><span class="pic-when">${esc(x.kind === 'emergency' ? 'Emergency' : x.kind === 'watching' ? 'Watching' : WHEN[x.horizon] || x.horizon)}</span><span class="pic-on">${esc(x.bearsOn)}</span></div>
+    <div class="pic-top">${pager ? `<span class="pic-pager"><button type="button" class="pic-arrow" data-pic-prev aria-label="Previous">‹</button><span class="pic-count">${pager.i + 1} of ${pager.n}</span><button type="button" class="pic-arrow" data-pic-next aria-label="Next">›</button></span>` : ''}<span class="pic-when">${esc(x.kind === 'emergency' ? 'Emergency' : x.kind === 'watching' ? 'Watching' : WHEN[x.horizon] || x.horizon)}</span><span class="pic-on">${esc(x.bearsOn)}</span></div>
     <div class="pic-body"><p class="pic-h">${esc(x.headline)}</p>${x.kind !== 'emergency' && x.kind !== 'watching' && !big ? `<span class="pic-vz">${visual(x)}</span>` : ''}</div>
     ${x.blocker ? `<p class="pic-block">Waiting on: ${esc(x.blocker.replace(/\.$/, '').replace(/^./, c => c.toLowerCase()))}</p>` : ''}
   </article>`;

@@ -91,17 +91,14 @@ function home(canon) {
         <span class="tl-h">Cholesterol (LDL)</span>
         <span class="tl-row"><b class="tl-fig">${fmtNum(ldlCard.value)}</b><span class="tl-vz">${ring(Math.min(1, (ldl.target || 2) / ldlCard.value))}</span></span>
         <span class="tl-sub">goal under ${esc(ldl.target)} · ${esc(fmtDate(ldlCard.hit.date))}</span></button>` : `<button class="tl mint" data-go="results"><span class="tl-h">Results</span><b class="tl-fig">${resultCards(m, { ldl }).filter(c => !c.missing).length}</b><span class="tl-sub">on file</span></button>`,
-    `<button class="tl coral" data-go="questions">
-        <span class="tl-h">For the cardiologist</span>
-        <span class="tl-row"><b class="tl-fig">${asks.length + qs.filter(q => q.status !== 'answered').length}</b><span class="tl-vz">${minibars([qs.length, asks.length, qs.filter(q => q.status === 'answered').length].map(x => x || 0))}</span></span>
-        <span class="tl-sub">questions ready</span></button>`,
-  ].filter(Boolean);
+].filter(Boolean);
 
   root.innerHTML = `
     <div class="home">
       <section class="home-pic" aria-label="The picture">
         <div class="sec-h"><h2>The picture</h2>${pic.items.length ? '<button class="pillbtn" data-think>Think it through</button>' : ''}</div>
-        <div class="pic-deck" data-deck>${pic.top.length ? pic.top.map(x => pictureCard(x)).join('') : `<article class="pic"><p class="pic-h">Nothing to connect yet. A week of his readings is enough to start.</p></article>`}</div>
+        ${pic.top.length ? `<div class="pic-one" data-n="${pic.top.length}">${pic.top.map((x, i) => `<div class="pic-slot"${i ? ' aria-hidden="true" data-off' : ''}>${pictureCard(x, { pager: pic.top.length > 1 ? { i, n: pic.top.length } : null })}</div>`).join('')}</div>`
+          : `<article class="pic"><p class="pic-h">Nothing to connect yet. A week of his readings is enough to start.</p></article>`}
       </section>
       <section class="home-side">
         <button class="path" data-stage data-shed="2" aria-label="Update where things are">
@@ -109,7 +106,7 @@ function home(canon) {
           <span class="path-row"><b>${esc(STAGES[st.i])}</b><span class="path-appt">${esc(apptLine)}</span></span>
         </button>
         <nav class="spokes" aria-label="His record"><button class="pillbtn soft" data-go="results">Results</button><button class="pillbtn soft" data-go="todo">To do</button><button class="pillbtn soft" data-go="questions">Questions</button><button class="pillbtn soft" data-go="history">History</button></nav>
-        <div class="tiles" data-deck data-shed="3">${tiles.join('')}</div>
+        <div class="tiles" data-shed="3" data-must-fit>${tiles.join('')}</div>
         ${nu ? `<button class="next" data-nextup data-shed="1"><span class="next-k">Next up</span><span class="next-title">${esc(nu.title)}</span>${CHEV}</button>` : ''}
       </section>
     </div>`;
@@ -118,6 +115,27 @@ function home(canon) {
   root.querySelector('[data-stage]').onclick = () => stageSheet(canon);
   root.querySelector('[data-nextup]')?.addEventListener('click', () => nu.gap ? taskSheet(canon, nu.gap) : go('todo'));
   root.querySelector('[data-think]')?.addEventListener('click', () => thinkSheet());
+  wirePicOne(root.querySelector('.pic-one'));
+}
+
+// One picture card at a time; every card shares one height, so nothing moves.
+let picIdx = 0;
+function wirePicOne(box) {
+  if (!box) return;
+  const slots = [...box.children], n = slots.length;
+  const show = i => {
+    picIdx = (i + n) % n;
+    const all = matchMedia('(min-width: 900px) and (min-height: 521px)').matches;
+    slots.forEach((s, k) => { if (all || k === picIdx) { s.toggleAttribute('data-off', !all && k !== picIdx); s.removeAttribute('aria-hidden'); } else { s.setAttribute('data-off', ''); s.setAttribute('aria-hidden', 'true'); } });
+  };
+  show(Math.min(picIdx, n - 1));
+  box.querySelectorAll('[data-pic-prev]').forEach(b => b.onclick = () => show(picIdx - 1));
+  box.querySelectorAll('[data-pic-next]').forEach(b => b.onclick = () => show(picIdx + 1));
+  let x0 = null;
+  box.onpointerdown = e => { x0 = e.clientX; };
+  box.onpointerup = e => { if (x0 !== null && Math.abs(e.clientX - x0) > 48) show(picIdx + (e.clientX < x0 ? 1 : -1)); x0 = null; };
+  box.tabIndex = -1;
+  box.onkeydown = e => { if (e.key === 'ArrowRight') show(picIdx + 1); if (e.key === 'ArrowLeft') show(picIdx - 1); };
 }
 
 function thinkSheet() {

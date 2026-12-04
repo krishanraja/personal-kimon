@@ -84,7 +84,7 @@ button { cursor: pointer; border: 0; background: none; }
 .soft { color: var(--ink-2); }
 
 /* ---------- login ---------- */
-.login { height: var(--app-h, 100dvh); display: grid; place-items: center; padding: 24px; overflow-y: auto; }
+.login { height: var(--app-h, 100dvh); display: grid; place-items: center; padding: 24px; overflow: hidden; }
 /* Keyboard open: drop the icon and pin the form to the top so the button
    sits right under the field, above the keyboard. */
 body.kb .login { place-items: start center; padding-top: 16px; }
@@ -125,8 +125,7 @@ body.kb .login .app-icon, body.kb .login .soft { display: none; }
 .nav {
   display: grid; grid-template-columns: repeat(4, 1fr);
   padding-bottom: var(--safe-b);
-  background: color-mix(in srgb, var(--card) 88%, transparent);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  background: var(--card);
   border-top: 1px solid var(--line);
 }
 .nav-btn { display: grid; place-items: center; align-content: center; gap: 3px; color: var(--ink-3); font-size: 12px; font-weight: 600; }
@@ -452,8 +451,8 @@ h1, h2, h3, .sit-line, .brand, .card h3, .mval, .tile-big, .stat b, .sheet-title
 .btn, .tile, .path, .next, .pill, .choice, .o, .tile2, .kb, .task, .qitem, .nav-btn, .spill, .who-opt { transition: transform .18s cubic-bezier(.3, .7, .4, 1.4), background .2s; }
 .btn:active, .pill:active, .choice:active, .kb:active { transform: scale(.96); }
 .pill { border-radius: 999px; }
-.top { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
-.nav { background: color-mix(in srgb, var(--card) 80%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-top: .5px solid var(--line); }
+.top { background: var(--bg); }
+.nav { background: var(--card); border-top: 1px solid var(--line); }
 .nav-btn { font-size: 12.5px; font-weight: 600; letter-spacing: 0; }
 .nav-btn[aria-current="page"] svg path, .nav-btn[aria-current="page"] svg rect { fill: currentColor; fill-opacity: .18; }
 .nav-btn:active { transform: scale(.92); }
@@ -464,7 +463,7 @@ h1, h2, h3, .sit-line, .brand, .card h3, .mval, .tile-big, .stat b, .sheet-title
 .chipnav button { border-width: 0; box-shadow: var(--shadow); }
 .chipnav button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
 .chipnav button[aria-selected="true"] .dot { box-shadow: 0 0 0 2px #fff; }
-.toast { border-radius: 16px; backdrop-filter: blur(20px); background: color-mix(in srgb, var(--ink) 88%, transparent); }
+.toast { border-radius: 16px; background: var(--ink); color: var(--card); }
 
 /* ---------- Leffy, the animated heart helper ---------- */
 :root { --lf-bg1: #eef5fc; --lf-bg2: #bcd7ef; --bubble: #e9e9eb; }
@@ -543,7 +542,7 @@ h1, h2, h3, .sit-line, .brand, .card h3, .mval, .tile-big, .stat b, .sheet-title
 .utag.soon { color: var(--soon); } .utag.urgent, .utag.emergency { color: #fff; }
 .bsec { margin-top: 10px; padding-top: 10px; border-top: .5px solid color-mix(in srgb, currentColor 18%, transparent); display: grid; gap: 6px; }
 .bsec p { font-size: 15px; line-height: 1.35; }
-.bk { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .62; }
+.bk { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .62; }
 .blist { list-style: none; counter-reset: b; display: grid; gap: 6px; }
 .blist li { counter-increment: b; display: grid; grid-template-columns: 22px 1fr; gap: 6px; font-size: 15.5px; line-height: 1.35; }
 .blist li::before { content: counter(b); width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, currentColor 12%, transparent); font-size: 11.5px; font-weight: 700; display: grid; place-items: center; margin-top: 1px; }
@@ -668,7 +667,6 @@ a.nav-btn { text-decoration: none; }
    Rings, Tab Indicator). No scroll: decks page, data-shed parts drop.
    ===================================================================== */
 .sheet { max-height: calc(100dvh - 24px); overflow: hidden; }
-.nav { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .nav-btn { position: relative; min-height: 48px; }
 .nav-btn[aria-current="page"] { color: var(--ink); }
 .nav-btn[aria-current="page"] svg { background: var(--accent-soft); color: var(--accent); border-radius: 999px; width: 52px; height: 30px; padding: 3px 13px; box-sizing: border-box; }
@@ -825,4 +823,15 @@ a.nav-btn { text-decoration: none; }
   .sheet { width: min(760px, 100%); }
   .choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .choice { min-height: 48px; }
+}
+.ev-kind { font-size: 13px; }
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .mcard { flex-direction: row; align-items: stretch; }
+  .mcard > .fit { flex: 1; }
+  .mcard > .mfoot { flex: none; width: 220px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 8px; border-top: 0; border-left: 1px solid var(--line); padding: 0 0 0 16px; margin: 0; }
+  .mcard > .mfoot .pill { width: 100%; }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .mcard > .mfoot .meta { order: 0; flex: none; }
+  .mcard > .mfoot { justify-content: flex-start; }
 }

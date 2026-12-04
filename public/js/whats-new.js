@@ -6,6 +6,8 @@ import { createLeffy } from './leffy.js';
 import { fitScreen } from './fit.js';
 
 export const WHATS_NEW = [
+  { id: '2026-12-calm', icon: 'trend', tone: 'bp', title: 'A calmer Today, and your picture',
+    line: 'Bigger numbers, nothing to scroll. Your picture puts your readings, tablets and how you feel together, and says what to ask next.', action: 'picture' },
   { id: '2026-12-letters', icon: 'doc', tone: 'bp', title: 'Your letters and results',
     line: 'Every letter and result in your record, with what Leffy read in it. Health, then Letters and results.', action: 'letters' },
   { id: '2026-12-month', icon: 'gauge', tone: 'bp', title: 'Your month, and your check-in',

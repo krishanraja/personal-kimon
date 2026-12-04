@@ -137,8 +137,14 @@ test("What's new: one item for letters and results, plain, no em dashes", () => 
   const it = WHATS_NEW.find(x => x.id === '2026-12-letters');
   assert.ok(it);
   assert.equal(it.action, 'letters');
-  assert.equal(WHATS_NEW[0].id, '2026-12-letters');
+  assert.equal(WHATS_NEW[1].id, '2026-12-letters');
   assert.doesNotMatch(JSON.stringify(it), /—/);
+});
+
+test("What's new: the calm reskin and the picture come first, plain, no em dashes", () => {
+  assert.equal(WHATS_NEW[0].id, '2026-12-calm');
+  assert.equal(WHATS_NEW[0].action, 'picture');
+  assert.doesNotMatch(JSON.stringify(WHATS_NEW[0]), /\u2014|because|likely|risk/i);
 });
 
 // Review fixes (PR 21).

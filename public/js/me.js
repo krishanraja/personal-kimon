@@ -1449,7 +1449,7 @@ if (window.visualViewport) {
     showWhatsNew({
       storage: ls, icon: id => ic(id, 's20'),
       hasHistory: readings().length > 0 || (canon?.notes || []).some(n => n.by === 'Kimon'),
-      onAction: a => { if (a === 'doctor') doctorScreen(); if (a === 'photo') healthScreen(); if (a === 'letters') lettersScreen(); },
+      onAction: a => { if (a === 'doctor') doctorScreen(); if (a === 'photo') healthScreen(); if (a === 'letters') lettersScreen(); if (a === 'picture') pictureScreen(() => todayScreen()); },
     });
   }
 })();

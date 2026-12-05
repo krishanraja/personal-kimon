@@ -8,11 +8,12 @@ export function setFrame({ title = '', chip = null, act = null, back = null, el 
   if (el && el.closest('.view')?.hidden) return;
   t.textContent = title;
   const c = $('#shChip');
-  c.hidden = !chip; c.textContent = chip?.text || ''; c.className = 'sh-chip' + (chip?.kind ? ' sh-' + chip.kind : '');
+  // The chip keeps its line when empty, so the title never moves.
+  c.hidden = false; c.style.visibility = chip ? '' : 'hidden'; c.setAttribute('aria-hidden', chip ? 'false' : 'true'); c.textContent = chip?.text || ''; c.className = 'sh-chip' + (chip?.kind ? ' sh-' + chip.kind : '');
   const b = $('#shBack');
   b.hidden = !back; b.onclick = back || null;
   const a = $('#shAct');
-  a.hidden = !act; a.textContent = act?.label || ''; a.onclick = act?.onClick || null;
+  a.hidden = !act; a.textContent = act?.label || ''; a.onclick = act?.onClick || null; a.disabled = !!act?.disabled;
   $('#app')?.classList.toggle('sh-noact', !act);
   // A new screen starts on one page; a tile screen paginates after this.
   $('#app')?.classList.remove('sh-paged');

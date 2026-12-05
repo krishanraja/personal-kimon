@@ -13,7 +13,7 @@ import { mountChat, refreshChat, sendToChat, checkPending, stopSpeaking, photoTo
 import { person, matchPerson, CALL_OPTIONS } from '/js/people.js';
 import { doctorSummary, summaryLines, nextQuestions, appointment, apptLine } from '/js/for-doctor.js';
 import { setFrame } from '/js/frame.js';
-import { ICONS, paginate } from '/js/shell.js';
+import { ICONS, paginate, pagerHtml, wirePager } from '/js/shell.js';
 
 /* ---------------- tiny helpers ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -95,7 +95,8 @@ async function flushQueue() {
   if (!left.length) toast('Saved everything that was waiting');
 }
 addEventListener('online', () => flushQueue().then(loadCanon));
-$('#sync').addEventListener('click', () => flushQueue().then(loadCanon));
+// The sync badge sits on the settings button: opening settings also syncs.
+$('#gearBtn').addEventListener('click', () => flushQueue().then(loadCanon));
 
 /* ---------------- login / boot ---------------- */
 function showLogin() {
@@ -211,6 +212,9 @@ function kimonLeffy(ask = '') {
     + `<button type="button" class="sh-dk" data-go="ask" aria-current="page"><span class="sh-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.leffy}</svg></span><span class="nav-l">Ask Leffy</span></button>`);
   document.body.classList.add('k');
   $('#shWho').textContent = 'Kimon';
+  // His app puts the date under every title: so does his Ask Leffy.
+  const day = o => new Date().toLocaleDateString('en-AU', { ...o, timeZone: 'Australia/Melbourne' });
+  $('#shTitle').insertAdjacentHTML('afterend', `<span class="sh-date"><span class="sh-dl-long">${day({ weekday: 'long', day: 'numeric', month: 'short' })}</span><span class="sh-dl-short">${day({ day: 'numeric', month: 'short' })}</span></span>`);
   $('#homeBtn').hidden = true;
   go('ask');
   if (ask) sendToChat(String(ask).slice(0, 600));
@@ -231,7 +235,7 @@ function go(name) {
   document.querySelectorAll('.sh-dk[data-go]').forEach(b => { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const app = $('#app'); app.classList.remove('sh-paged'); app.querySelector('.sh-pager').innerHTML = '';
   setFrame({ title: name === 'check' ? (isKimon() ? 'Check-in' : `Ask ${me().him}`) : TITLES[name] || '' });
-  if (name === 'record') refreshRecord(); else if (name === 'dad') refreshDad();
+  if (name === 'record') refreshRecord(); else if (name === 'dad') refreshDad(); else if (name === 'check') $('#checkDeck').__render?.();
   if (name !== 'ask') stopSpeaking(); else showChat();
   requestAnimationFrame(fitAll);
 }
@@ -243,23 +247,27 @@ const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
 
 function deck(el, cards, { onDone, start = 0, doneIcon = CHECK } = {}) {
   let i = start, dir = 1;
+  // In the shell: Next is the screen's one action, Back sits in the bar, and
+  // the cards are the shell's pager (SYSTEM.md rules 1, 3 and 4).
   function render() {
     const c = cards[i];
     el.innerHTML = `
       <article class="card ${c.cls || ''} ${dir < 0 ? 'back-anim' : ''}" aria-roledescription="card" aria-label="${i + 1} of ${cards.length}">
         <div class="fit">${c.html}</div>
-      </article>
-      <div class="deck-foot">
-        <button class="nav-arrow" data-prev aria-label="Previous" ${i === 0 ? 'disabled' : ''}>${ARROW_L}</button>
-        <div class="dots" aria-hidden="true">${cards.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
-        <button class="nav-arrow primary" data-next aria-label="${i === cards.length - 1 ? 'Done' : 'Next'}" ${c.lockNext ? 'disabled' : ''}>${i === cards.length - 1 ? doneIcon : ARROW_R}</button>
-      </div>`;
-    if (c.hideFoot) el.querySelector('.deck-foot').style.visibility = 'hidden';
-    el.querySelector('[data-prev]').onclick = () => move(-1);
-    el.querySelector('[data-next]').onclick = () => move(1);
+      </article>`;
+    setFrame({ el, title: $('#shTitle').textContent, back: i > 0 ? () => move(-1) : null, act: c.hideFoot ? null : { label: i === cards.length - 1 ? 'Done' : 'Next', onClick: () => move(1), disabled: !!c.lockNext } });
+    const pg = $('#app .sh-pager');
+    if (pg && cards.length > 1 && !el.closest('.view')?.hidden) {
+      $('#app').classList.add('sh-paged');
+      pg.innerHTML = pagerHtml(cards.length, i, 'Card');
+      // Only cards already reached can be opened from the pager.
+      pg.querySelectorAll('[data-pg]').forEach(b => { if (+b.dataset.pg > i) b.disabled = true; });
+      wirePager(pg, k => { if (k <= i) { dir = k > i ? 1 : -1; i = k; render(); } });
+    }
     c.mount?.(el.querySelector('.card'), api_);
     fit(el.querySelector('.fit'));
   }
+  el.__render = () => render();
   function move(d) {
     if (d > 0 && i === cards.length - 1) return onDone?.();
     i = Math.max(0, Math.min(cards.length - 1, i + d)); dir = d; render();
@@ -271,7 +279,7 @@ function deck(el, cards, { onDone, start = 0, doneIcon = CHECK } = {}) {
     if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null;
     if (Math.abs(dx) > 60 && !(dx < 0 && cards[i].lockNext)) move(dx < 0 ? 1 : -1);
   };
-  const api_ = { next: () => move(1), unlock: () => { cards[i].lockNext = false; el.querySelector('[data-next]').disabled = false; }, go: k => { dir = k > i ? 1 : -1; i = k; render(); } };
+  const api_ = { next: () => move(1), unlock: () => { cards[i].lockNext = false; $('#shAct').disabled = false; }, go: k => { dir = k > i ? 1 : -1; i = k; render(); } };
   render();
   return api_;
 }
@@ -450,7 +458,7 @@ function buildDad() {
 function buildRecord() {
   mountRecord($('#rec'), {
     canon: () => canon, session: () => session, save, toast, fit, listen, me,
-    openAsk, addPhoto: () => { go('ask'); photoToChat(); },
+    openAsk, shareBrief: () => shareBrief(), addPhoto: () => { go('ask'); photoToChat(); },
     onTasksChanged: () => { store.set('canon', canon); if (!checkTouched) buildCheck(); },
   });
 }
@@ -512,7 +520,6 @@ async function shareBrief() {
   } catch (e) { if (e.name !== 'AbortError') toast('Could not copy on this browser'); }
 }
 
-$('#shareBtn').addEventListener('click', shareBrief);
 $('#gearBtn').addEventListener('click', () => settingsSheet());
 function settingsSheet() {
   const m = me(), listed = store.get('people', []).some(p => !p.patient && p.name === m.name);

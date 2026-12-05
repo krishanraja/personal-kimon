@@ -41,36 +41,40 @@ const tap = async (p, sel) => {
 const meTab = async (p, id) => tap(p, `[data-nav="${id}"], [data-tab="${id}"]`);
 export const STATES = [
   // Kimon's app
-  { app: 'me', scenario: 'demo', name: 'me-today', go: async () => {} },
-  { app: 'me', scenario: 'empty', name: 'me-today-empty', go: async () => {} },
-  { app: 'me', scenario: 'emergency', name: 'me-today-emergency', go: async () => {} },
-  { app: 'me', scenario: 'demo', name: 'me-whats-new', whatsNew: true, go: async () => {} },
-  { app: 'me', scenario: 'demo', name: 'me-picture', go: async p => meTab(p, 'health').then(() => tap(p, '[data-picture]')) },
-  { app: 'me', scenario: 'demo', name: 'me-think', go: async p => meTab(p, 'health').then(() => tap(p, '[data-picture]')).then(() => tap(p, '[data-think]')).then(() => p.waitForTimeout(1500)) },
-  { app: 'me', scenario: 'demo', name: 'me-bp-entry', go: async p => tap(p, '[data-readings]').then(() => tap(p, '[data-add],[data-primary]')) },
-  { app: 'me', scenario: 'demo', name: 'me-readings', go: async p => tap(p, '[data-readings]') },
-  { app: 'me', scenario: 'demo', name: 'me-health', go: async p => meTab(p, 'health') },
-  { app: 'me', scenario: 'demo', name: 'me-letters', go: async p => meTab(p, 'health').then(() => tap(p, '[data-letters]')) },
-  { app: 'me', scenario: 'demo', name: 'me-doctor', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')) },
-  { app: 'me', scenario: 'demo', name: 'me-feeling', go: async p => meTab(p, 'health').then(() => tap(p, '[data-feel]')) },
-  { app: 'me', scenario: 'demo', name: 'me-symptom', go: async p => meTab(p, 'health').then(() => tap(p, '[data-feel]')).then(() => tap(p, '[data-log]')) },
-  { app: 'me', scenario: 'demo', name: 'me-checkin', go: async p => meTab(p, 'health').then(() => tap(p, '[data-feel]')).then(() => tap(p, '[data-check]')) },
-  { app: 'me', scenario: 'demo', name: 'me-meds', go: async p => meTab(p, 'meds') },
-  { app: 'me', scenario: 'demo', name: 'me-talk', go: async p => tap(p, '[data-talk]') },
+  { app: 'me', scenario: 'demo', name: 'me-today', section: 'today', go: async () => {} },
+  { app: 'me', scenario: 'empty', name: 'me-today-empty', section: 'today', go: async () => {} },
+  { app: 'me', scenario: 'emergency', name: 'me-today-emergency', section: 'today', go: async () => {} },
+  { app: 'me', scenario: 'demo', name: 'me-whats-new', section: 'today', whatsNew: true, go: async () => {} },
+  { app: 'me', scenario: 'demo', name: 'me-picture', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-picture]')) },
+  { app: 'me', scenario: 'demo', name: 'me-think', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-picture]')).then(() => tap(p, '[data-think]')).then(() => p.waitForTimeout(1500)) },
+  { app: 'me', scenario: 'demo', name: 'me-bp-entry', section: 'today', go: async p => tap(p, '[data-readings]').then(() => tap(p, '[data-add],[data-primary]')) },
+  { app: 'me', scenario: 'demo', name: 'me-readings', section: 'today', go: async p => tap(p, '[data-readings]') },
+  { app: 'me', scenario: 'demo', name: 'me-health', section: 'health', go: async p => meTab(p, 'health') },
+  { app: 'me', scenario: 'demo', name: 'me-letters', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-letters]')) },
+  { app: 'me', scenario: 'demo', name: 'me-doctor', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')) },
+  { app: 'me', scenario: 'demo', name: 'me-feeling', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-feel]')) },
+  { app: 'me', scenario: 'demo', name: 'me-symptom', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-feel]')).then(() => tap(p, '[data-log]')) },
+  { app: 'me', scenario: 'demo', name: 'me-checkin', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-feel]')).then(() => tap(p, '[data-check]')) },
+  { app: 'me', scenario: 'demo', name: 'me-meds', section: 'meds', go: async p => meTab(p, 'meds') },
+  { app: 'me', scenario: 'demo', name: 'me-talk', section: 'today', go: async p => tap(p, '[data-talk]') },
+  { app: 'me', scenario: 'demo', name: 'me-doctor-numbers', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-nums]')) },
+  { app: 'me', scenario: 'demo', name: 'me-question', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-q]')) },
+  { app: 'me', scenario: 'demo', name: 'me-leffy', section: 'ask', chat: true, path: '/?full=1&leffy=1', go: async () => {} },
   // The family app
-  { app: 'family', scenario: 'demo', name: 'fam-record', go: async () => {} },
-  { app: 'family', scenario: 'empty', name: 'fam-record-empty', go: async () => {} },
-  { app: 'family', scenario: 'emergency', name: 'fam-record-emergency', go: async () => {} },
-  { app: 'family', scenario: 'demo', name: 'fam-think', go: async p => { await tap(p, '#shAct'); await p.waitForTimeout(1600); } },
-  { app: 'family', scenario: 'demo', name: 'fam-results', go: async p => tap(p, '#rec [data-go="results"]') },
-  { app: 'family', scenario: 'demo', name: 'fam-todo', go: async p => tap(p, '#rec [data-go="todo"]') },
-  { app: 'family', scenario: 'demo', name: 'fam-questions', go: async p => tap(p, '#rec [data-go="questions"]') },
-  { app: 'family', scenario: 'demo', name: 'fam-history', go: async p => tap(p, '#rec [data-go="history"]') },
-  { app: 'family', scenario: 'demo', name: 'fam-check', go: async p => tap(p, '.sh-dk[data-go="check"]') },
-  { app: 'family', scenario: 'demo', name: 'fam-monitor', go: async p => tap(p, '.sh-dk[data-go="dad"]') },
-  { app: 'family', scenario: 'watching', name: 'fam-monitor-watching', go: async p => tap(p, '.sh-dk[data-go="dad"]') },
-  { app: 'family', scenario: 'demo', name: 'fam-plan', go: async p => tap(p, '.sh-dk[data-go="dad"]').then(() => tap(p, '[data-plan]')) },
-  { app: 'family', scenario: 'demo', name: 'fam-chat', chat: true, go: async p => tap(p, '.sh-dk[data-go="ask"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-record', section: 'record', go: async () => {} },
+  { app: 'family', scenario: 'empty', name: 'fam-record-empty', section: 'record', go: async () => {} },
+  { app: 'family', scenario: 'emergency', name: 'fam-record-emergency', section: 'record', go: async () => {} },
+  { app: 'family', scenario: 'demo', name: 'fam-think', section: 'record', go: async p => { await tap(p, '#shAct'); await p.waitForTimeout(1600); } },
+  { app: 'family', scenario: 'demo', name: 'fam-results', section: 'record', go: async p => tap(p, '#rec [data-go="results"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-todo', section: 'record', go: async p => tap(p, '#rec [data-go="todo"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-questions', section: 'record', go: async p => tap(p, '#rec [data-go="questions"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-history', section: 'record', go: async p => tap(p, '#rec [data-go="history"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-check', section: 'check', go: async p => tap(p, '.sh-dk[data-go="check"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-monitor', section: 'dad', go: async p => tap(p, '.sh-dk[data-go="dad"]') },
+  { app: 'family', scenario: 'watching', name: 'fam-monitor-watching', section: 'dad', go: async p => tap(p, '.sh-dk[data-go="dad"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-plan', section: 'dad', go: async p => tap(p, '.sh-dk[data-go="dad"]').then(() => tap(p, '[data-plan]')) },
+  { app: 'family', scenario: 'demo', name: 'fam-log', section: 'dad', go: async p => tap(p, '.sh-dk[data-go="dad"]').then(() => tap(p, '[data-log]')) },
+  { app: 'family', scenario: 'demo', name: 'fam-chat', section: 'ask', chat: true, go: async p => tap(p, '.sh-dk[data-go="ask"]') },
 ];
 
 /* ---------- the checks, run in the page ---------- */
@@ -138,6 +142,89 @@ function audit({ minTap }) {
   return out;
 }
 
+
+/* ---------- the approved anatomy (docs/design/2026-12-05-app-shell/SYSTEM.md) ----------
+   Krish, 5 Dec 2026: "Components should always be in the same place." Every
+   screen of both apps must sit in the one shell: one bar title, back only at
+   the bar's left, at most one primary action and only in the action slot,
+   one paging control and only the shell's, the right section lit in the
+   navigation, no older chrome, and only the approved colours, radii and font.
+   Returns findings plus the geometry that must match across screens. */
+function anatomy({ section }) {
+  const out = [];
+  const tag = el => el ? `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}` : 'page';
+  const add = (kind, el, detail) => out.push({ kind: 'anatomy-' + kind, el: tag(el), detail: String(detail).slice(0, 140) });
+  const visible = el => {
+    if (el.closest('[hidden],[aria-hidden="true"],.sr')) return false;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || +st.opacity === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+  };
+  const rect = el => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
+  const sheetOpen = [...document.querySelectorAll('.sheet, [role="dialog"]')].some(visible);
+  const titles = [...document.querySelectorAll('.sh-title')].filter(visible);
+  if (titles.length !== 1) add('title', null, `${titles.length} bar titles`);
+  if (titles[0] && !titles[0].textContent.trim()) add('title', titles[0], 'empty title');
+  const bar = document.querySelector('.sh-bar');
+  for (const h of [...document.querySelectorAll('h1, h2, .spoke-head, .j-head, .top, header')].filter(visible)) {
+    if (h.closest('.sh-bar, .sheet, [role="dialog"]') || h.classList.contains('sh-title')) continue;
+    if (h.matches('h2') && h.closest('.sh-tile')) continue;
+    add('legacy-header', h, h.textContent.trim().slice(0, 40));
+  }
+  const back = [...document.querySelectorAll('.sh-back, [data-back], .back')].filter(visible).filter(b => !b.closest('.sheet, [role="dialog"]'));
+  for (const b of back) if (!b.closest('.sh-bar')) add('back-outside-bar', b, 'back button outside the bar');
+  // Primary actions: the accent green fill, anywhere but the action slot and the chat composer.
+  const ACCENT = 'rgb(47, 107, 79)';
+  const acts = [...document.querySelectorAll('.sh-act, .sh-actrow')].filter(visible);
+  if (acts.length > 1) add('two-actions', acts[1], 'more than one action slot');
+  for (const el of [...document.querySelectorAll('button, a, [role="button"]')].filter(visible)) {
+    if (el.closest('.sh-act, .sh-actrow, .sheet, [role="dialog"], #composer, .composer') || el.classList.contains('sh-dk')) continue;
+    if (getComputedStyle(el).backgroundColor === ACCENT) add('stray-primary', el, `green action outside the action slot: ${el.textContent.trim().slice(0, 30)}`);
+  }
+  // One paging control, the shell's.
+  for (const pg of [...document.querySelectorAll('.deck-pager, .j-foot, .pg-foot, .pager, [data-pic-prev], [data-pic-next]')].filter(visible)) {
+    if (pg.closest('.sheet, [role="dialog"]')) continue;
+    add('stray-pager', pg, 'paging control outside the shell pager');
+  }
+  // Nothing in the bar sits on top of anything else in it.
+  if (titles[0]) {
+    const tr = titles[0].getBoundingClientRect();
+    for (const o of [...document.querySelectorAll('.sh-bar .sh-chip, .sh-bar .sh-barr > *, .sh-bar .sh-pager, .sh-act')].filter(visible)) {
+      if (getComputedStyle(o).visibility === 'hidden' || o.contains(titles[0])) continue;
+      const r = o.getBoundingClientRect();
+      if (r.left < tr.right - 1 && r.right > tr.left + 1 && r.top < tr.bottom - 1 && r.bottom > tr.top + 1) add('bar-overlap', o, `overlaps the title "${titles[0].textContent.trim()}"`);
+    }
+  }
+  // The section lit in the navigation.
+  const lit = [...document.querySelectorAll('.sh-dk[aria-current]')].filter(visible);
+  const id = lit[0] ? (lit[0].dataset.nav || lit[0].dataset.go || '') : '';
+  if (lit.length !== 1) add('nav', null, `${lit.length} sections lit`);
+  else if (section && id !== section) add('nav', lit[0], `"${id}" lit, expected "${section}"`);
+  // Colours, radii and the font, on everything showing outside open sheets.
+  const PAL = ['#e9ebe4', '#fcfcfb', '#14202a', '#4c5a65', '#2f6b4f', '#dcede3', '#bfe0c4', '#a9dcc6', '#ece2a8', '#e9c9a7', '#85580a', '#f5ead2', '#c4321f', '#ffffff'].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  const near = (c, a) => PAL.some(p => Math.abs(p[0] - c[0]) + Math.abs(p[1] - c[1]) + Math.abs(p[2] - c[2]) <= 9);
+  const seenBg = new Set();
+  for (const el of [...document.body.querySelectorAll('*')].filter(visible)) {
+    if (!sheetOpen && el.closest('.sheet')) continue;
+    if (el.closest('svg')) continue;
+    const st = getComputedStyle(el);
+    const m = st.backgroundColor.match(/rgba?\(([^)]+)\)/);
+    if (m) {
+      const v = m[1].split(',').map(Number), a = v.length > 3 ? v[3] : 1;
+      if (a >= 0.7 && !near(v)) { const k = st.backgroundColor; if (!seenBg.has(k)) { seenBg.add(k); add('colour', el, `background ${k} is not in the palette`); } }
+      if (a > 0.05) {
+        const r = el.getBoundingClientRect(), rad = parseFloat(st.borderTopLeftRadius) || 0;
+        const ok = rad === 0 || [12, 22].includes(rad) || rad >= Math.min(r.width, r.height) / 2 - 1;
+        if (!ok && !el.matches('input, textarea, select')) add('radius', el, `radius ${rad}px`);
+      }
+    }
+    const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    if (own && !/Avenir Next/.test(st.fontFamily) && !el.closest('code, pre')) add('font', el, `font ${st.fontFamily.slice(0, 40)}`);
+  }
+  return { out, geo: { title: rect(titles[0]), back: rect(back.find(b => b.closest('.sh-bar'))), act: rect(document.querySelector('.sh-act:not([hidden])') && visible(document.querySelector('.sh-act')) ? document.querySelector('.sh-act') : null), dock: rect(document.querySelector('.sh-dock')), pager: rect([...document.querySelectorAll('.sh-pager')].find(visible)) } };
+}
+
 /* ---------- the dev server ---------- */
 async function startServer(scenario, port) {
   const child = spawn(process.execPath, ['scripts/dev-server.mjs'], {
@@ -170,7 +257,7 @@ async function openState(browser, base, st, [w, h]) {
       }
     } catch { /* storage blocked */ }
   }, { ids: WHATS_NEW.map(x => x.id), persona, whatsNew: !!st.whatsNew });
-  await p.goto(base + (st.app === 'me' ? '/me' : '/'), { waitUntil: 'networkidle' });
+  await p.goto(base + (st.path || (st.app === 'me' ? '/me' : '/')), { waitUntil: 'networkidle' });
   await p.waitForTimeout(500);
   if (st.whatsNew) await p.evaluate(() => localStorage.setItem('kimon.me.t', '1'));
   await st.go(p);
@@ -194,6 +281,7 @@ async function main() {
   const browser = await chromium.launch();
   const failures = [];
   let checked = 0;
+  const geos = [];
   const states = STATES.filter(s => !ONLY || s.name === ONLY || s.name.startsWith(ONLY));
   const byScenario = [...new Set((PLANT ? STATES.slice(0, 1) : states).map(s => s.scenario))];
   let port = 4300 + Math.floor(Math.random() * 300);
@@ -220,6 +308,9 @@ async function main() {
         try { ({ ctx, p, errors } = await openState(browser, srv.base, st, size)); }
         catch (e) { failures.push({ state: st.name, size: size.join('x'), kind: 'state', detail: String(e.message).split('\n')[0] }); continue; }
         const found = await p.evaluate(audit, { minTap: st.app === 'me' ? 48 : 44 });
+        const an = await p.evaluate(anatomy, { section: st.section || null });
+        found.push(...an.out);
+        geos.push({ state: st.name, app: st.app, size: size.join('x'), ...an.geo });
         for (const e of errors) found.push({ kind: 'console-error', el: 'console', detail: e });
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `${st.name}-${size.join('x')}.png`) }); }
         for (const f of found) failures.push({ state: st.name, size: size.join('x'), ...f });
@@ -233,6 +324,20 @@ async function main() {
     console.log(failures.length ? `FAIL: ${failures.length} planted fault(s) missed` : `PASS: all ${PLANTS.length} planted faults caught`);
     process.exit(failures.length ? 1 : 0);
   }
+  // Same place on every screen: the title, back, action, navigation and pager
+  // sit at one position per app and size.
+  for (const key of ['title', 'back', 'act', 'dock', 'pager']) {
+    const groups = {};
+    for (const g of geos) if (g[key]) (groups[`${g.app}|${g.size}`] ||= []).push(g);
+    for (const [k, list] of Object.entries(groups)) {
+      const at = g => key === 'title' ? `${g.title[1]}` : key === 'act' ? `${g.act[1] + g.act[3]}|${g.act[3]}` : key === 'pager' ? `${g.pager[0]},${g.pager[1]}` : g[key].join(',');
+      const count = {}; for (const g of list) count[at(g)] = (count[at(g)] || 0) + 1;
+      const main = Object.entries(count).sort((a, b) => b[1] - a[1])[0][0];
+      for (const g of list) if (at(g) !== main) failures.push({ state: g.state, size: g.size, kind: 'anatomy-moved', el: key, detail: `${key} at ${at(g)}, elsewhere ${main}` });
+    }
+  }
+  const bad = new Set(failures.map(f => f.state));
+  console.log(`Anatomy: ${states.length - [...bad].filter(n => states.some(s => s.name === n)).length} of ${states.length} states fully conform`);
   const seen = new Set();
   for (const f of failures) {
     const k = `${f.state}|${f.size}|${f.kind}|${f.el}`;

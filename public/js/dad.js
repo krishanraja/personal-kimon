@@ -137,7 +137,7 @@ function planView(canon) {
   const plan = readPlan(canon.profile);
   const draw = () => {
     const meds = currentMeds(canon);
-    setFrame({ el: root, title: 'Care plan', back: () => { view = 'home'; render(); } });
+    setFrame({ el: root, title: 'Care plan', back: () => { view = 'home'; render(); }, act: { label: 'Save care plan', onClick: () => root.querySelector('[data-save]')?.click() } });
     root.innerHTML = `
     <article class="card"><div class="fit plan" data-deck>
       <p class="kicker">Habits · he sees one a day</p>
@@ -147,7 +147,7 @@ function planView(canon) {
       ${meds.current.map(m => `<div class="plan-row"><span><b>${esc(medLine(m))}</b></span><button class="x" data-stop="${esc(m.name)}" aria-label="Mark ${esc(m.name)} as stopped">×</button></div>`).join('')}${meds.unconfirmed.map(m => `<div class="plan-row"><span><b>${esc(medLine(m))}</b> · not confirmed</span></div>`).join('') || (meds.current.length ? '' : '<p class="soft">None recorded yet. Add one once his doctor prescribes it.</p>')}
       <button class="pill" data-addm>+ Add a medicine</button>
     </div></article>
-    <button class="btn primary" data-save>Save care plan</button>`;
+    <button type="button" data-save hidden></button>`;
     root.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const h = plan.habits[+b.dataset.tog]; h.on = h.on === false; draw(); });
     root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { plan.habits.splice(+b.dataset.rm, 1); draw(); });
     // Medicines save straight to the shared list (with a change log), not the care plan.

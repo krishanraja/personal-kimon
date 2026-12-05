@@ -196,3 +196,85 @@ a.sh-dk{text-decoration:none}
 .sh-free > [data-deck]{flex:1 1 auto;min-height:0;overflow:hidden}
 .sh-free > :has(> [data-deck]){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .sh-free > :has(> [data-deck]) > [data-deck]{flex:1 1 auto;min-height:0;overflow:hidden}
+
+/* ---------- One component language (Krish, 5 Dec 2026: "Components should
+   always be in the same place"; "100% matching UI"). Older screens' parts
+   take the shell's forms: panels and rows at the tile radius, controls as
+   pills, small icon wells at 12px, selection drawn like the shell pager
+   (surface on a soft well), never green. Green stays for the hero figure,
+   the primary action and the active navigation item (SYSTEM.md rule 10). */
+body.sh .card,body.sh .j-card,body.sh .ev,body.sh .plan-row,body.sh .think-ask,body.sh .bubble,
+body.sh .task,body.sh .qitem,body.sh .j-field,body.sh .choice,body.sh .j-opt,body.sh .mcard,body.sh .pic,body.sh .tl{border-radius:22px}
+body.sh .sheet,body.sh .wn-sheet{border-radius:22px 22px 0 0}
+body.sh .j-ic{border-radius:12px}
+body.sh .btn,body.sh .pill,body.sh .pillbtn,body.sh .toggle,body.sh .ev-kind,body.sh .chip,body.sh .tstat,body.sh .deck-btn,body.sh .micbtn{border-radius:999px}
+body.sh .chipnav{background:var(--well);border-radius:999px;padding:3px;gap:3px}
+body.sh .chipnav button{border-radius:999px;background:transparent;color:var(--muted);box-shadow:none;border:0}
+body.sh .chipnav button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,32,42,.08)}
+body.sh .chipnav button[aria-selected="true"] .count{background:var(--well);color:var(--ink)}
+body.sh .toggle.on{background:var(--ink);border-color:var(--ink)}
+body.sh .sync.ok i{background:var(--accent);box-shadow:none}
+body.sh{--j-dia:#4c5a65}
+/* Same place: the family title keeps its line whether or not a chip shows,
+   and on wide screens the pager sits at the bar's centre, the icons after it. */
+#app .sh-head .sh-chip[hidden]{display:inline-flex;visibility:hidden}
+@media (orientation:landscape) and (min-width:600px){
+ #app .sh-head .sh-chip[hidden]{display:none}
+ .sh-bar .sh-pager{position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;margin:0!important}
+ #app .sh-bar > .sh-barr{position:absolute;left:calc(50% + 90px);margin:0}
+}
+.sh-act:disabled{background:var(--well);color:var(--muted);cursor:default}
+.sh-pager button:disabled{opacity:.45;cursor:default}
+/* The chat's identity row is a panel in the content, not a second header. */
+body.sh .chat-head{background:var(--surface);border-radius:22px;border:0}
+/* Family screens that are not tiles: decks take the space left and page. */
+.sh-stage .rec:not(.sh-tiles){flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.sh-stage .rec:not(.sh-tiles) > *{flex:none}
+.sh-stage .rec:not(.sh-tiles) > [data-deck],.sh-stage .rec:not(.sh-tiles) > :has([data-deck]){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.sh-stage .rec:not(.sh-tiles) > :has([data-deck]) [data-deck]{flex:1 1 auto;min-height:0;overflow:hidden}
+/* Panels: the one surface for words that are not a tile (a write-up, a list).
+   Same radius and padding as a tile, on the surface colour. */
+.sh-panels{display:flex;flex-direction:column;gap:var(--gap)}
+.sh-panel{margin:0;background:var(--surface);border-radius:22px;padding:16px 18px;font-size:16px;line-height:1.45;color:var(--ink);display:flex;flex-direction:column;gap:8px}
+body.sh.k .sh-panel{font-size:18px}
+.sh-panel p{margin:0}
+.sh-panel .sh-when{align-self:flex-start;background:var(--soft)}
+.sh-note{margin:0;font-size:var(--t-sub);color:var(--muted);line-height:1.4}
+/* Cards are panels: borderless, no shadow, like tiles. */
+body.sh .card,body.sh .j-card,body.sh .mcard{border:0;box-shadow:none;background:var(--surface)}
+body.sh .card,body.sh .mcard{padding:16px 18px}
+/* The pager starts at one fixed x on wide screens, whatever its page count. */
+@media (orientation:landscape) and (min-width:600px){
+ .sh-bar .sh-pager{left:calc(50% - 70px)!important;transform:translateY(-50%)!important}
+ #app .sh-bar > .sh-barr{left:calc(50% + 120px)}
+}
+body.sh{--routine:#2f6b4f}
+body.sh .bubble{border-radius:22px}
+body.sh .first{font-size:12px}
+body.sh .cm.me .bubble{border-radius:22px 22px 6px 22px}
+body.sh .cm.bot .bubble{border-radius:22px 22px 22px 6px}
+.sh-pager button svg{display:block}
+.sh-stage .rec:not(.sh-tiles) > .card{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.sh-stage .rec:not(.sh-tiles) > .card > .fit{flex:1 1 auto;min-height:0;overflow:hidden}
+/* The family bar carries one button, settings, with the sync state as a badge. */
+.sh-gear{position:relative}
+.sh-gear .sync{position:absolute;top:8px;right:8px;width:10px;height:10px;min-height:0;padding:0;display:block}
+.sh-gear .sync i{display:block;width:10px;height:10px;border-radius:50%;border:2px solid var(--bg);box-sizing:border-box}
+.sh-stage .row:has(.sh-sbtn){display:flex;gap:10px;flex-wrap:wrap}
+.sh-gear .sync{position:absolute!important;top:7px;right:7px;left:auto;margin:0}
+/* Sideways and desktop: settings sits at the foot of the rail or sidebar. */
+@media (orientation:landscape) and (min-width:600px){
+ #app .sh-bar > .sh-barr{position:fixed;left:calc((var(--rail) - 44px) / 2);right:auto;top:auto;bottom:10px;z-index:2}
+ #app .sh-dock{padding-bottom:58px}
+}
+@media (orientation:landscape) and (min-width:900px) and (min-height:521px){
+ #app .sh-bar > .sh-barr{left:16px;bottom:16px}
+}
+.sh-gear .sync{min-width:0!important;width:10px!important;height:10px!important}
+/* Kimon's own Ask Leffy (the chat in his four tabs): his 48px tap floor. */
+body.as-kimon .cbtn,body.as-kimon #newChat{width:48px;height:48px;min-width:48px;min-height:48px}
+body.as-kimon .spill{min-height:48px}
+body.as-kimon #msg{min-height:48px}
+body.as-kimon #gearBtn{display:none}
+body.as-kimon #shChip{display:none!important}
+body.as-kimon #app .sh-head{display:block}

@@ -1,3 +1,4 @@
+import { pagerHtml, wirePager } from './shell.js';
 // No scroll, on any screen. Two tools, applied after every render:
 // - A deck ([data-deck]) shows as many of its cards as fit, then Back and
 //   Next with "3 to 5 of 12". Swipe and the arrow keys turn it too.
@@ -38,7 +39,46 @@ function fill(deck, start, withPager) {
   return end;
 }
 
+// Inside the app shell a deck never draws its own pager: its pages go behind
+// the shell's one segmented control under the title (SYSTEM.md rule 4).
+function shellDeck(deck, pg) {
+  const app = deck.closest('.sh-app');
+  const list = items(deck);
+  deck.querySelector(':scope > .deck-pager')?.remove();
+  const st = deck.__sdeck ||= { page: 0 };
+  app.classList.remove('sh-paged');
+  list.forEach(c => { c.hidden = false; });
+  let starts = [0];
+  if (over(deck)) {
+    app.classList.add('sh-paged');
+    starts = [];
+    for (let s = 0; s < list.length;) {
+      starts.push(s);
+      list.forEach(c => { c.hidden = true; });
+      let e = s;
+      for (let i = s; i < list.length; i++) { list[i].hidden = false; if (over(deck) && i > s) { list[i].hidden = true; break; } e = i + 1; }
+      s = e > s ? e : s + 1;
+    }
+  }
+  const n = starts.length, p = Math.min(st.page, n - 1);
+  st.page = p; st.n = n;
+  const from = starts[p], to = p + 1 < n ? starts[p + 1] : list.length;
+  list.forEach((c, i) => { c.hidden = i < from || i >= to; });
+  deck.dataset.pages = n > 1 ? 'many' : '1';
+  pg.innerHTML = pagerHtml(n, p);
+  if (n < 2) app.classList.remove('sh-paged');
+  wirePager(pg, i => { st.page = i; shellDeck(deck, pg); });
+}
+const shellPagerFor = deck => {
+  const app = deck.closest?.('.sh-app'); if (!app) return null;
+  // Only the screen's first deck pages; the shell has one paging control.
+  const first = [...app.querySelectorAll('[data-deck]')].find(d => !d.closest('[hidden]'));
+  return first === deck ? app.querySelector('.sh-pager') : null;
+};
+
 export function layoutDeck(deck) {
+  const pg = shellPagerFor(deck);
+  if (pg) return shellDeck(deck, pg);
   const list = items(deck);
   const st = deck.__deck ||= { starts: [0] };
   if (st.n !== list.length) { st.starts = [0]; st.n = list.length; }
@@ -56,6 +96,7 @@ export function layoutDeck(deck) {
 }
 
 function turn(deck, dir) {
+  if (deck.__sdeck) { const s = deck.__sdeck; s.page = Math.max(0, Math.min(s.n - 1, s.page + dir)); return layoutDeck(deck); }
   const st = deck.__deck; if (!st) return;
   if (dir > 0 && st.end < items(deck).length) st.starts.push(st.end);
   if (dir < 0 && st.starts.length > 1) st.starts.pop();

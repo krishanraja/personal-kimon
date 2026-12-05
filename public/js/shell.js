@@ -86,8 +86,8 @@ export function paginate(root, page = 0, content = null) {
   tiles.forEach(t => t.setAttribute('data-off', ''));
   pages[p].forEach(t => t.removeAttribute('data-off'));
   if (hero) hero.toggleAttribute('data-off', p > 0 && pages[0].length === 0);
-  pager.innerHTML = n > 1 ? pages.map((_, i) => `<button type="button" role="tab" aria-selected="${i === p}" class="${i === p ? 'sh-on' : ''}" aria-label="Page ${i + 1} of ${n}">${i + 1}</button>`).join('') : '';
-  pager.querySelectorAll('button').forEach((b, i) => b.onclick = () => paginate(root, i, content));
+  pager.innerHTML = pagerHtml(n, p);
+  wirePager(pager, i => paginate(root, i, content));
   app.dataset.page = String(p);
 }
 
@@ -97,3 +97,16 @@ export function keepPaged(root) {
   ro = new ResizeObserver(() => { const a = root.querySelector('.sh-app:not(.sh-free-app)'); if (a && !a.querySelector('.sh-free')) paginate(root, +(a.dataset.page || 0)); });
   ro.observe(root);
 }
+
+// The one pager's buttons. Up to five pages show as numbers; more show a
+// window of three around the current page between Back and Next arrows, so
+// the control keeps one size and place. Each button carries data-pg.
+export function pagerHtml(n, p, label = 'Page') {
+  if (n < 2) return '';
+  const num = i => `<button type="button" role="tab" data-pg="${i}" aria-selected="${i === p}" class="${i === p ? 'sh-on' : ''}" aria-label="${label} ${i + 1} of ${n}">${i + 1}</button>`;
+  if (n <= 5) return [...Array(n)].map((_, i) => num(i)).join('');
+  const from = Math.max(0, Math.min(n - 3, p - 1));
+  const arrow = (d, path, name) => `<button type="button" data-pg="${p + d}" aria-label="${name}" ${p + d < 0 || p + d >= n ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></button>`;
+  return arrow(-1, 'M15 5l-7 7 7 7', `Previous ${label.toLowerCase()}`) + [from, from + 1, from + 2].map(num).join('') + arrow(1, 'M9 5l7 7-7 7', `Next ${label.toLowerCase()}`);
+}
+export function wirePager(pg, go) { pg.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { if (!b.disabled) go(+b.dataset.pg); }); }

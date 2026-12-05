@@ -22,7 +22,7 @@ import { picture } from './picture-model.js';
 import { pictureCard, fetchThink } from './picture-view.js';
 import { spark, ring } from './viz.js';
 import { fitScreen, wireDecks } from './fit.js';
-import { shell, tile } from './shell.js';
+import { shell, tile, pagerHtml, wirePager } from './shell.js';
 import { wells, pairWells, inkSpark } from './viz.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -186,7 +186,7 @@ let current = () => todayScreen();
 // Every screen of his app sits in the approved shell (public/js/shell.js):
 // title, date and status chip in the top bar, the four sections in the
 // navigation, the action in one fixed place. tiles: true for tile screens.
-function frame({ eyebrow = '', title, back = null, body, act = '', tabId = tab, unwell = false, stale = false, tiles = false, chip = null }) {
+function frame({ eyebrow = '', title, back = null, body, act = '', tabId = tab, unwell = false, stale = false, tiles = false, chip = null, pages = null }) {
   tab = tabId;
   const staleLine = stale && !back && loadedAt
     ? `<button class="sh-stale" data-stale aria-label="${esc(`Showing what this phone saved on ${new Date(loadedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: TZ })}. Tap to try again.`)}">${ic('clock', 's16')}<span>Last updated ${esc(fmtDate(melbDay(loadedAt)))}, tap to refresh</span></button>`
@@ -195,6 +195,14 @@ function frame({ eyebrow = '', title, back = null, body, act = '', tabId = tab, 
     .map(([id, icon, label]) => ({ id, icon, label, current: tab === id && !unwell }));
   shell(app, { app: 'me', title, date: back && eyebrow ? eyebrow : '', chip, nav, actHtml: act, back, body: staleLine + body, free: !tiles, who: 'Kimon' });
   app.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => go(b.dataset.nav));
+  // A screen that pages itself (by whole sentences or real row heights) uses
+  // the shell's one pager too: { n, page, go(i) }.
+  if (pages && pages.n > 1) {
+    const sa = app.querySelector('.sh-app'), pg = sa.querySelector('.sh-pager');
+    sa.classList.add('sh-paged');
+    pg.innerHTML = pagerHtml(pages.n, pages.page);
+    wirePager(pg, pages.go);
+  }
   requestAnimationFrame(() => { if (!tiles) fitScreen($('.sh-content')); });
   if (staleLine) $('[data-stale]').onclick = () => retryLoad();
 }
@@ -529,26 +537,21 @@ function savedScreen(p, st) {
 }
 
 /* ---------- readings and corrections ---------- */
-function readingsScreen(back, page = 0) {
+function readingsScreen(back) {
   app.dataset.tabroot = '';
-  const { readings: rs, replaced } = bpSeries(canon?.testResults || []);
-  const per = fits('--row', 44 + 8), start = page * per;
-  const shown = rs.slice(start, start + per);
+  const { readings: rs } = bpSeries(canon?.testResults || []);
   const row = r => `<button class="j-row" data-r="${esc(r.id)}" ${r.id ? '' : 'disabled'}><span class="j-ic bp">${ic('gauge', 's20')}</span>
       <span class="j-tx"><b class="num">${r.sys} / ${r.dia}<em>mmHg</em></b><small>${esc(r.exactTime ? whenLabel(r.at) : fmtDate(melbDay(r.at)) + ' · from a photo')}${r.corrected ? ` · fixed from ${r.was.sys}/${r.was.dia}` : ''}</small></span>
       ${statusOf(r) === 'wait' ? chip('wait', 'On phone', 'phoneoff') : chip('ok', 'Saved', 'check')}</button>`;
+  // Every reading in one deck; the shell's pager turns it (SYSTEM.md rule 4).
   frame({
-    eyebrow: rs.length ? `${rs.length} since ${fmtDate(melbDay(rs[rs.length - 1].at))}` : 'Blood pressure', title: 'Readings', tabId: 'health', back,
-    body: rs.length ? `<section class="j-card j-page">${shown.map(row).join('')}</section>
-        <div class="j-foot"><span>${rs.length} since ${fmtDate(melbDay(rs[rs.length - 1].at))} · tap one to fix it</span>
-        ${rs.length > per ? `<span>${start > 0 ? '<button data-prev>Newer</button>' : ''}${start + per < rs.length ? ' <button data-next>Older</button>' : ''}</span>` : ''}</div>`
+    eyebrow: rs.length ? `${rs.length} since ${fmtDate(melbDay(rs[rs.length - 1].at))}` : 'Blood pressure', title: 'Readings', back,
+    body: rs.length ? `<p class="j-note">Tap one to fix it.</p><section class="j-card j-page" data-deck>${rs.map(row).join('')}</section>`
       : '<div class="j-card j-chart"><div class="j-empty-chart">Your readings show here after the first one.</div></div>',
     act: primary('Add a reading', 'plus', 'data-add'),
   });
   on('[data-add]', () => bpEntry());
-  on('[data-prev]', () => readingsScreen(back, page - 1));
-  on('[data-next]', () => readingsScreen(back, page + 1));
-  onAll('[data-r]', b => { const r = rs.find(x => x.id === b.dataset.r); if (r) readingDetail(r, () => readingsScreen(back, page)); });
+  onAll('[data-r]', b => { const r = rs.find(x => x.id === b.dataset.r); if (r) readingDetail(r, () => readingsScreen(back)); });
 }
 
 function readingDetail(r, back) {
@@ -660,21 +663,16 @@ function lettersScreen(page = 0) {
   app.dataset.tabroot = '';
   const docs = canon ? documents(canon) : [];
   const nd = newDocument(docs, docSeen());
-  const per = fits('--row', 44 + 8), start = page * per;
-  const shown = docs.slice(start, start + per);
-  const row = (d, i) => `<button class="j-row" data-d="${start + i}"><span class="j-ic ${d.from === 'record' ? 'tabl' : 'bp'}">${ic('doc', 's20')}</span>
+  const row = (d, i) => `<button class="j-row" data-d="${i}"><span class="j-ic ${d.from === 'record' ? 'tabl' : 'bp'}">${ic('doc', 's20')}</span>
       <span class="j-tx"><b>${esc(d.title)}</b><small>${esc(fmtDate(d.day))} · ${esc(docHow(d))}</small></span>${nd && nd.id === d.id ? chip('new', 'New') : ic('chev', 's16 chev')}</button>`;
   frame({
     eyebrow: docs.length ? `${docs.length} in your record` : 'Your record', title: 'Letters and results', tabId: 'health', back: () => healthScreen(),
-    body: docs.length ? `<section class="j-card j-page">${shown.map(row).join('')}</section>
-        ${docs.length > per ? `<div class="j-foot"><span>${start + 1}–${Math.min(docs.length, start + per)} of ${docs.length}</span><span>${page > 0 ? '<button data-prev>Newer</button>' : ''}${start + per < docs.length ? ' <button data-next>Older</button>' : ''}</span></div>` : ''}`
+    body: docs.length ? `<section class="j-card j-page" data-deck>${docs.map(row).join('')}</section>`
       : `<p class="j-note">${recordState() === 'none' ? 'Your record could not load right now.' : 'Letters and results you or your family add show here.'}</p>`,
     act: primary('Photo of a result', 'cam', 'data-photo'),
   });
-  on('[data-prev]', () => lettersScreen(page - 1));
-  on('[data-next]', () => lettersScreen(page + 1));
   on('[data-photo]', () => photoResult());
-  onAll('[data-d]', b => docScreen(docs[+b.dataset.d], () => lettersScreen(page)));
+  onAll('[data-d]', b => docScreen(docs[+b.dataset.d], () => lettersScreen()));
 }
 
 // One document: Leffy's read first, in pages of whole sentences if it is long.
@@ -693,12 +691,12 @@ function docScreen(d, back, page = 0, pages = null) {
     // Every page says these are Leffy's words, so his summary is never taken
     // for the doctor's.
     body: `<section class="j-card j-lcard">${lf()}<div><b>What Leffy read${page > 0 ? ' (continued)' : ''}</b>${page === 0 && d.read.summary ? `<p class="j-lsum">${esc(d.read.summary)}</p>` : ''}${said.slice(from, to).length ? `<p>${esc(said.slice(from, to).join(' '))}</p>` : ''}</div></section>
-      ${many ? `<div class="j-foot"><span>${page + 1} of ${pages.length}</span><span>${page > 0 && !last ? '<button data-prev>Back</button>' : ''}${!last ? ' <button data-next>Read more</button>' : ''}</span></div>` : ''}
       <section class="j-card j-page">
         <button class="j-row short" data-rows><span class="j-ic tabl">${ic('list', 's20')}</span><span class="j-tx"><b>What the report says</b><small>${d.rows.length ? `${d.rows.length} line${d.rows.length === 1 ? '' : 's'}, word for word` : 'Nothing saved from it'}</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row short" data-askdoc><span class="j-ic fam">${ic('leffy', 's20')}</span><span class="j-tx"><b>Ask Leffy about this</b><small>In your own words</small></span>${ic('chev', 's16 chev')}</button>
       </section>`,
     act: primary('Share with my doctor', 'send', 'data-share'),
+    pages: many ? { n: pages.length, page, go: k => docScreen(d, back, k, pages) } : null,
   });
   // Never scroll: if Leffy's words do not all fit, page them by whole sentences.
   if (!pages && said.length > 1) {
@@ -733,9 +731,10 @@ function docRows(d, back, page = 0, pages = null) {
   frame({
     eyebrow: 'What the report says', title: d.title, tabId: 'health', back,
     body: d.rows.length ? `<section class="j-card j-docrows">${d.rows.slice(from, to).map(r => `<div class="j-docrow"><b>${esc(r.test)}</b><p>${esc(r.result)}</p></div>`).join('')}</section>
-      <div class="j-foot"><span>${pages && pages.length > 1 ? `${from + 1}–${to} of ${d.rows.length}` : `${fmtDate(d.day, { year: true })}${d.rows.length > 1 ? ` · ${d.rows.length} lines` : ''}`}</span><span>${page > 0 ? '<button data-prev>Back</button>' : ''}${pages && page < pages.length - 1 ? ' <button data-next>More</button>' : ''}</span></div>`
+      <p class="j-note">${fmtDate(d.day, { year: true })}${d.rows.length > 1 ? ` · ${d.rows.length} lines` : ''}</p>`
       : '<p class="j-note">Nothing from this one was saved as a result. Leffy\'s read is on the page before.</p>',
     act: noRead ? `${link('Ask Leffy', 'data-askdoc')}${primary('Share with my doctor', 'send', 'data-share')}` : primary('Share with my doctor', 'send', 'data-share'),
+    pages: pages && pages.length > 1 ? { n: pages.length, page, go: k => docRows(d, back, k, pages) } : null,
   });
   if (!pages && d.rows.length > 1) {
     const main = $('.sh-content'), over = main.scrollHeight - main.clientHeight;
@@ -768,7 +767,7 @@ async function shareDoc(d) {
 /* ---------- For my doctor ---------- */
 // His own numbers, and the questions worth asking next, worked out from his
 // record (for-doctor.js). One page; questions page instead of scrolling.
-function doctorScreen(page = 0, perPage = null) {
+function doctorScreen() {
   app.dataset.tabroot = '';
   const c = canon || {};
   const s = doctorSummary(c), qs = nextQuestions(c);
@@ -776,31 +775,16 @@ function doctorScreen(page = 0, perPage = null) {
     s.bp ? ['Blood pressure', `${s.bp.sys}/${s.bp.dia}`, `${s.bp.n} readings`] : null,
     s.tablets ? ['Tablets', `${s.tablets.yes} of ${s.tablets.of}`, 'days ticked'] : null,
   ].filter(Boolean);
-  // Show every question if they fit; page only when the screen would scroll.
-  const per = perPage ?? qs.length, start = page * per;
-  const shown = qs.slice(start, start + per);
+  // Every question in one deck; the shell's pager turns it (SYSTEM.md rule 4).
   frame({
     eyebrow: 'From your own records', title: 'For my doctor', tabId: 'health', back: () => healthScreen(),
     body: `${nums.length ? `<button class="j-card j-nums" data-nums aria-label="See everything your doctor gets">${nums.map(n => `<span><small>${esc(n[0])}</small><b class="num">${esc(n[1])}</b><small>${esc(n[2])}</small></span>`).join('')}${ic('chev', 's16 chev')}</button>` : ''}
-      ${qs.length ? `<div class="j-sec">Questions to ask</div><section class="j-card j-page">${shown.map((q, i) => `<button class="j-row short" data-q="${start + i}"><span class="j-ic unsure">${ic('q', 's20')}</span><span class="j-tx"><b>${esc(q.topic)}</b><small>${esc(q.ask)}</small></span>${ic('chev', 's16 chev')}</button>`).join('')}</section>
-      ${qs.length > per ? `<div class="j-foot"><span>${start + 1}–${Math.min(qs.length, start + per)} of ${qs.length}</span><span>${page > 0 ? '<button data-prev>Back</button>' : ''}${start + per < qs.length ? ' <button data-next>More</button>' : ''}</span></div>` : ''}`
+      ${qs.length ? `<div class="j-sec">Questions to ask</div><section class="j-card j-page" data-deck>${qs.map((q, i) => `<button class="j-row short" data-q="${i}"><span class="j-ic unsure">${ic('q', 's20')}</span><span class="j-tx"><b>${esc(q.topic)}</b><small>${esc(q.ask)}</small></span>${ic('chev', 's16 chev')}</button>`).join('')}</section>`
       : '<p class="j-note">No open questions in your record right now.</p>'}`,
     act: primary('Share with my doctor', 'send', 'data-share'),
   });
-  if (perPage === null && qs.length > 1) {
-    const main = $('.sh-content'), over = main.scrollHeight - main.clientHeight;
-    if (over > 1) {
-      const rowH = $('[data-q]')?.getBoundingClientRect().height || px('--row-s');
-      const fit = Math.max(1, qs.length - Math.ceil((over + 52) / rowH)); // 52: the page footer
-      return doctorScreen(page, fit);
-    }
-  }
-  // The estimate can be one row short: drop rows until nothing is cut.
-  if (perPage !== null && perPage > 1) { const m = $('.sh-content'); if (m.scrollHeight > m.clientHeight + 1) return doctorScreen(page, perPage - 1); }
   on('[data-nums]', () => doctorNumbers());
-  onAll('[data-q]', b => questionScreen(qs[+b.dataset.q], page, perPage));
-  on('[data-prev]', () => doctorScreen(page - 1, per));
-  on('[data-next]', () => doctorScreen(page + 1, per));
+  onAll('[data-q]', b => questionScreen(qs[+b.dataset.q]));
   on('[data-share]', () => shareDoctor());
 }
 function doctorNumbers() {
@@ -824,14 +808,14 @@ function doctorNumbers() {
   });
   on('[data-share]', () => shareDoctor());
 }
-function questionScreen(q, page, perPage = null) {
-  if (!q) return doctorScreen(page, perPage);
+function questionScreen(q) {
+  if (!q) return doctorScreen();
   frame({
-    title: q.topic, tabId: 'health', back: () => doctorScreen(page, perPage),
+    title: q.topic, tabId: 'health', back: () => doctorScreen(),
     body: `<p class="j-q">“${esc(q.ask)}”</p><section class="j-card j-why"><b>Why it matters</b><p>${esc(q.why)}</p></section>`,
     act: `${link('Not yet', 'data-later')}${primary('I asked this', 'check', 'data-asked')}`,
   });
-  on('[data-later]', () => doctorScreen(page, perPage));
+  on('[data-later]', () => doctorScreen());
   let busy = false;
   on('[data-asked]', async () => {
     if (busy) return; busy = true;
@@ -854,12 +838,10 @@ function medsScreen(page = 0) {
   const m = currentMeds(canon || {});
   const waiting = outbox.pending().some(x => x.action === 'medication');
   const rows = [...m.unconfirmed.map(x => ({ ...x, kind: 'unsure' })), ...m.current.map(x => ({ ...x, kind: 'current' }))];
-  const per = fits('--mrow', 44 + 8 + (m.stopped.length ? px('--mrow') : 0)), start = page * per;
-  const shown = rows.slice(start, start + per);
   const row = (x, i) => {
     const [cls, stc, word, icon] = { current: ['tabl', 'ok', 'Taking', 'pill'], unsure: ['unsure', 'wait', 'Not sure yet', 'q'] }[x.kind];
     const detail = [x.dose, x.when].filter(Boolean).join(' · ') || '';
-    return `<button class="j-row ${x.kind === 'unsure' ? 'flag' : ''}" data-m="${start + i}"><span class="j-ic ${cls}">${ic(icon, 's20')}</span><span class="j-tx"><b>${esc(x.name)}</b><small><span class="st ${stc}">${word}</span>${detail ? ' · ' + esc(detail) : ''}</small></span>${ic('chev', 's16 chev')}</button>`;
+    return `<button class="j-row ${x.kind === 'unsure' ? 'flag' : ''}" data-m="${i}"><span class="j-ic ${cls}">${ic(icon, 's20')}</span><span class="j-tx"><b>${esc(x.name)}</b><small><span class="st ${stc}">${word}</span>${detail ? ' · ' + esc(detail) : ''}</small></span>${ic('chev', 's16 chev')}</button>`;
   };
   const stoppedRow = m.stopped.length ? `<button class="j-row stopped" data-stopped><span class="j-ic stop">${ic('stop', 's20')}</span><span class="j-tx"><b>Stopped</b><small>${esc(m.stopped.map(x => x.name).join(', '))}</small></span>${ic('chev', 's16 chev')}</button>` : '';
   const first = m.unconfirmed[0];
@@ -876,17 +858,13 @@ function medsScreen(page = 0) {
     eyebrow: waiting ? 'Waiting to send' : confirmedLine || 'What you take', title: 'Medicines', tabId: 'meds',
     body: recordState() === 'none' ? '<section class="j-card j-chart"><div class="j-empty-chart">Your medicines could not load right now. Try again in a moment.</div></section>'
       : listEmpty ? '<section class="j-card j-chart"><div class="j-empty-chart">No medicines are listed yet. Add the ones you take, as written on the box.</div></section>'
-      : `<section class="j-card j-page j-meds" aria-label="Medicine list">${shown.map(row).join('')}${stoppedRow}</section>
-      <div class="j-foot"><span>${rows.length > per ? `${start + 1}–${Math.min(rows.length, start + per)} of ${rows.length}` : 'Ticking tablets is on Today'}</span>
-        <span>${start > 0 ? '<button data-prev>Back</button>' : ''}${start + per < rows.length ? ' <button data-next>More</button>' : (m.empty || first || check ? '' : '')}${!first && !m.empty && check ? '' : ''}</span></div>`,
+      : `<p class="j-note">Ticking tablets is on Today.</p><section class="j-card j-page j-meds" aria-label="Medicine list" data-deck>${rows.map(row).join('')}${stoppedRow}</section>`,
     act,
   });
   onAll('[data-m]', b => medCheck(rows[+b.dataset.m]));
   on('[data-first]', () => medCheck({ ...first, kind: 'unsure' }));
   on('[data-addmed]', () => medDetails(null));
   on('[data-reload]', async () => { await load(); medsScreen(); });
-  on('[data-prev]', () => medsScreen(page - 1));
-  on('[data-next]', () => medsScreen(page + 1));
   on('[data-stopped]', () => stoppedScreen());
   on('[data-right]', async () => {
     const st = await note(CONFIRM_TAG, 'MEDS: list is right', { meds: m.current.map(x => x.name) });
@@ -1302,10 +1280,11 @@ function reviewRead(out, { readId, inbox = null }) {
     frame({
       title: !rows.length ? 'No results' : fresh.length ? 'Check' : 'Already saved', tabId: inbox ? 'today' : 'health', back,
       body: `${leffyCard('tight')}${rows.length ? `<section class="j-card">${shown.map(x => { const k = rows.indexOf(x); return `<label class="j-check ${x.duplicate ? 'dup' : ''}"><input type="checkbox" data-r="${k}" ${x.duplicate ? 'disabled' : picked.has(k) ? 'checked' : ''}><span><b>${esc(x.test)}: ${esc(x.result)}</b><small>${esc(fmtDate(x.date, { year: true }) || x.date)}${x.duplicate ? ' · already saved' : x.dateGuessed ? ' · no date on the paper' : ''}</small></span></label>`; }).join('')}</section>
-        <div class="j-foot"><span>${out.unreadable ? `Couldn't read: ${esc(out.unreadable)}` : fresh.length ? 'Untick anything that is wrong' : 'Nothing new to save'}</span><span>${page > 0 ? '<button data-prev>Back</button>' : ''}${pages && page < pages.length - 1 ? ' <button data-next>More</button>' : ''}</span></div>`
+        <p class="j-note">${out.unreadable ? `Couldn't read: ${esc(out.unreadable)}` : fresh.length ? 'Untick anything that is wrong' : 'Nothing new to save'}</p>`
         : `<p class="j-note">Nothing on that ${what} looked like a test result.</p>`}`,
       act: `${inbox ? link('Set aside', 'data-aside') : ''}${fresh.length ? primary(`Save ${picked.size} to my record`, 'check', `data-save ${picked.size ? '' : 'disabled'}`)
         : inbox ? primary('Done', 'check', 'data-aside') : primary('Take another photo', 'cam', 'data-again')}`,
+      pages: pages && pages.length > 1 ? { n: pages.length, page, go: k => { page = k; draw(); } } : null,
     });
     // Never scroll: if every row does not fit, page them by real row height.
     if (!pages && rows.length > 1) {

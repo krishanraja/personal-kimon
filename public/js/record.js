@@ -7,7 +7,7 @@ import { bpInsight, bpSeries } from './metrics.js';
 import { nextQuestions } from './for-doctor.js';
 import { currentMeds } from './meds-model.js';
 import { picture, bpTarget } from './picture-model.js';
-import { pictureCard, thinkSheetHtml, fetchThink } from './picture-view.js';
+import { fetchThink } from './picture-view.js';
 import { spark, ring, minibars } from './viz.js';
 import { fitScreen } from './fit.js';
 import { setFrame } from './frame.js';
@@ -34,7 +34,7 @@ function render() {
     return;
   }
   setFrame({ el: root, title: 'His record' });
-  ({ home, results: resultsView, todo: todoView, questions: questionsView, history: historyView }[view] || home)(canon);
+  ({ home, results: resultsView, todo: todoView, questions: questionsView, history: historyView, think: thinkView }[view] || home)(canon);
   if (view !== 'home') requestAnimationFrame(() => { root.querySelectorAll('.fit').forEach(ctx.fit); fitScreen(root.closest('.view') || root); });
 }
 
@@ -136,16 +136,24 @@ function wirePicOne(box) {
   box.onkeydown = e => { if (e.key === 'ArrowRight') show(picIdx + 1); if (e.key === 'ArrowLeft') show(picIdx - 1); };
 }
 
-function thinkSheet() {
-  openSheet(thinkSheetHtml({ loading: true }), async (sheet, close) => {
-    let state;
-    try { const d = await fetchThink({ whose: 'family' }); state = { paras: d.paras, ask: d.ask }; }
-    catch (e) { state = { error: e.message }; }
-    if (!sheet.isConnected) return;
-    sheet.innerHTML = thinkSheetHtml(state);
-    sheet.querySelectorAll('[data-close]').forEach(b => b.onclick = close);
-    requestAnimationFrame(() => fitScreen(sheet));
-  });
+// Think it through: a screen like every other (Kimon's app does the same),
+// with the write-up as panels in one deck.
+let thinkState = null;
+function thinkSheet() { thinkState = { loading: true }; go('think'); loadThink(); }
+async function loadThink() {
+  let st;
+  try { const d = await fetchThink({ whose: 'family' }); st = { paras: d.paras, ask: d.ask }; }
+  catch (e) { st = { error: e.message }; }
+  thinkState = st;
+  if (view === 'think') render();
+}
+function thinkView() {
+  const st = thinkState || { loading: true };
+  setFrame({ el: root, title: 'Think it through', back: () => go('home'), act: st.error ? { label: 'Try again', onClick: () => thinkSheet() } : null });
+  root.innerHTML = st.loading ? '<p class="sh-note">Reading the picture as a whole.</p>'
+    : st.error ? `<p class="sh-note">${esc(st.error)}</p>`
+    : `<div class="sh-panels" data-deck>${st.paras.map(p => `<p class="sh-panel">${esc(p)}</p>`).join('')}${st.ask ? `<div class="sh-panel"><span class="sh-when">Ask next</span><p>${esc(st.ask)}</p></div>` : ''}</div>
+      <p class="sh-note">Written from the record and the picture. Not medical advice.</p>`;
 }
 
 /* ---------------- stage + appointment sheet ---------------- */
@@ -240,7 +248,7 @@ function resultsView(canon) {
 
   root.innerHTML = spokeHead('Results') + `
     <div class="chipnav" role="tablist">${cards.map((x, k) => `<button role="tab" aria-selected="${k === resultIdx}" data-k="${k}"><i class="dot ${x.missing ? 'none' : x.tone}"></i>${esc(x.def.short)}</button>`).join('')}</div>
-    <article class="card mcard"><div class="fit">${body}</div>${foot}</article>`;
+    <article class="card mcard"><div class="fit" data-deck>${body}</div>${foot}</article>`;
   root.querySelectorAll('.chipnav [data-k]').forEach(b => b.onclick = () => { resultIdx = +b.dataset.k; render(); });
   root.querySelector('[data-photo]').onclick = () => ctx.addPhoto();
   // Kimon asks in his own words; the family asks about him.
@@ -391,24 +399,17 @@ function sortedQs(canon) {
 function questionsView(canon) {
   const qs = sortedQs(canon);
   const firstIds = qs.filter(q => q.status !== 'answered').slice(0, 3).map(q => q.id);
-  const pages = chunk(qs, innerHeight < 700 ? 3 : 4);
-  qPage = Math.min(qPage, pages.length - 1);
   const answered = qs.filter(q => q.status === 'answered').length;
-  root.innerHTML = spokeHead('For the cardiologist') + `
-    <div class="progress"><span><b>${answered} of ${qs.length}</b> answered</span><span class="pbar"><i style="width:${qs.length ? (answered / qs.length) * 100 : 0}%"></i></span></div>
-    <article class="card"><div class="fit">
-      <div class="qlist">${pages[qPage].map(q => `<button class="qitem" data-q="${esc(q.id)}">
+  setFrame({ el: root, title: 'Cardiologist', back: () => go('home'), chip: { text: `${answered} of ${qs.length} answered` }, act: { label: 'Appointment mode', onClick: () => appointmentMode(canon) } });
+  // Every question in one deck; the shell's pager turns it.
+  root.innerHTML = `
+    <article class="card"><div class="qlist" data-deck>${qs.map(q => `<button class="qitem" data-q="${esc(q.id)}">
         <span class="q-text">${firstIds.includes(q.id) ? '<b class="first">Ask first</b> ' : ''}${esc(q.question)}</span>
-        <i class="qstate ${esc(q.status || 'open')}">${Q_STATE[q.status] || 'Not asked'}</i></button>`).join('') || '<p class="soft">No questions yet.</p>'}</div>
-    </div>${pagerFoot(qPage, pages.length)}</article>
-    <div class="row">
-      <button class="btn ghost" data-addq>+ Add</button>
-      <button class="btn primary grow" data-appt>Appointment mode</button>
-    </div>`;
-  wirePager(pages.length, () => qPage, v => { qPage = v; });
+        <i class="qstate ${esc(q.status || 'open')}">${Q_STATE[q.status] || 'Not asked'}</i></button>`).join('') || '<p class="soft">No questions yet.</p>'}</div></article>
+    <div class="row"><button class="sh-sbtn" data-addq>Add a question</button><button class="sh-sbtn" data-share>Share a summary</button></div>`;
   root.querySelectorAll('[data-q]').forEach(b => b.onclick = () => questionSheet(canon, canon.questions.find(q => q.id === b.dataset.q)));
   root.querySelector('[data-addq]').onclick = () => addQuestionSheet(canon);
-  root.querySelector('[data-appt]').onclick = () => appointmentMode(canon);
+  root.querySelector('[data-share]').onclick = () => ctx.shareBrief?.();
 }
 
 async function saveAnswer(q, answer) {

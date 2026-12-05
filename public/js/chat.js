@@ -62,11 +62,11 @@ export function mountChat(root, context) {
   let p = null; try { p = JSON.parse(localStorage.getItem('kimon.pendingAsk') || 'null'); } catch { /* none */ }
   chat.msgs.forEach(m => { if (m.pending && !(p && p.id === m.id && Date.now() - p.ts < 15 * 60000)) { m.pending = false; m.failed = true; } });
   el.innerHTML = `
-    <header class="chat-head">
+    <div class="chat-head">
       <div class="lf-stage"><span class="lf-halo"></span><div id="lfHead"></div></div>
       <button class="chat-title" id="lfTitle" type="button" aria-label="What Leffy knows"><b>Leffy</b><span id="lfStatus" class="idle" aria-live="polite"></span></button>
       <button class="icon-btn" id="newChat" type="button" aria-label="Start a new chat">${ICON.compose}</button>
-    </header>
+    </div>
     <div class="thread" id="thread" role="log" aria-label="Chat with Leffy"></div>
     <div class="dock">
       <div class="suggest" id="suggest" aria-label="Suggested replies"></div>

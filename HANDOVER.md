@@ -8,7 +8,8 @@ Krish approved one screen system as mocks on 5 Dec (docs/design/2026-12-05-app-s
 - `public/js/frame.js`: the family app's bar (title, chip, back, primary action). Every family screen calls `setFrame({ el: root, ... })`; a view that is not showing leaves it alone.
 - `public/index.html`: the family app's shell markup. The dock uses `.sh-dk[data-go]`; the old `.nav` and `.nav-btn` are gone.
 - The older tile and deck CSS in app.css and me.css still loads. The spokes (Results, To do, Questions, History, Care plan, His log) still use their older card styles inside the shell; their title and back button sit in the shell bar.
-- `node scripts/visual.mjs` stays the gate: 0 problems at all 7 sizes before anything is shown.
+- `node scripts/visual.mjs` stays the gate: 0 problems at all 7 sizes before anything is shown. Its anatomy rules (prefixed `anatomy-`) enforce the shell on every screen; read docs/design/2026-12-05-app-shell/BUILD-NOTES.md before changing a screen.
+- Lists page only through the shell pager. Mark the list `data-deck` (fit.js draws the pages), or pass `pages: { n, page, go }` to Kimon's `frame()` when a screen pages itself. `pagerHtml()` in shell.js draws the buttons.
 
 ## 2026-12-04 update (calm reskin and the picture, branch claude/calm-reskin-insight, awaiting Krish's yes)
 - No scroll anywhere but the chat thread: `public/js/fit.js` pages `[data-deck]`

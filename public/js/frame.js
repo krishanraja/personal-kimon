@@ -14,4 +14,7 @@ export function setFrame({ title = '', chip = null, act = null, back = null, el 
   const a = $('#shAct');
   a.hidden = !act; a.textContent = act?.label || ''; a.onclick = act?.onClick || null;
   $('#app')?.classList.toggle('sh-noact', !act);
+  // A new screen starts on one page; a tile screen paginates after this.
+  $('#app')?.classList.remove('sh-paged');
+  const pg = $('#app .sh-pager'); if (pg) pg.innerHTML = '';
 }

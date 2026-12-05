@@ -702,7 +702,7 @@ function docScreen(d, back, page = 0, pages = null) {
   });
   // Never scroll: if Leffy's words do not all fit, page them by whole sentences.
   if (!pages && said.length > 1) {
-    const main = $('.j-main');
+    const main = $('.sh-content');
     if (main.scrollHeight > main.clientHeight + 1) {
       const out = []; let i = 0;
       while (i < said.length) {
@@ -710,7 +710,7 @@ function docScreen(d, back, page = 0, pages = null) {
         // Fewest sentences first would page too much; take the most that fit.
         for (; n > 1; n--) {
           docScreen(d, back, out.length, [...out, [i, i + n], [i + n, said.length]]);
-          const m = $('.j-main');
+          const m = $('.sh-content');
           if (m.scrollHeight <= m.clientHeight + 1) break;
         }
         out.push([i, i + n]); i += n;
@@ -738,7 +738,7 @@ function docRows(d, back, page = 0, pages = null) {
     act: noRead ? `${link('Ask Leffy', 'data-askdoc')}${primary('Share with my doctor', 'send', 'data-share')}` : primary('Share with my doctor', 'send', 'data-share'),
   });
   if (!pages && d.rows.length > 1) {
-    const main = $('.j-main'), over = main.scrollHeight - main.clientHeight;
+    const main = $('.sh-content'), over = main.scrollHeight - main.clientHeight;
     if (over > 1) {
       const hs = [...app.querySelectorAll('.j-docrow')].map(el => el.getBoundingClientRect().height);
       const room = hs.reduce((a, h) => a + h, 0) - over;
@@ -788,13 +788,15 @@ function doctorScreen(page = 0, perPage = null) {
     act: primary('Share with my doctor', 'send', 'data-share'),
   });
   if (perPage === null && qs.length > 1) {
-    const main = $('.j-main'), over = main.scrollHeight - main.clientHeight;
+    const main = $('.sh-content'), over = main.scrollHeight - main.clientHeight;
     if (over > 1) {
       const rowH = $('[data-q]')?.getBoundingClientRect().height || px('--row-s');
       const fit = Math.max(1, qs.length - Math.ceil((over + 52) / rowH)); // 52: the page footer
       return doctorScreen(page, fit);
     }
   }
+  // The estimate can be one row short: drop rows until nothing is cut.
+  if (perPage !== null && perPage > 1) { const m = $('.sh-content'); if (m.scrollHeight > m.clientHeight + 1) return doctorScreen(page, perPage - 1); }
   on('[data-nums]', () => doctorNumbers());
   onAll('[data-q]', b => questionScreen(qs[+b.dataset.q], page, perPage));
   on('[data-prev]', () => doctorScreen(page - 1, per));
@@ -1307,7 +1309,7 @@ function reviewRead(out, { readId, inbox = null }) {
     });
     // Never scroll: if every row does not fit, page them by real row height.
     if (!pages && rows.length > 1) {
-      const main = $('.j-main'), over = main.scrollHeight - main.clientHeight;
+      const main = $('.sh-content'), over = main.scrollHeight - main.clientHeight;
       if (over > 1) {
         const hs = [...app.querySelectorAll('.j-check')].map(el => el.getBoundingClientRect().height);
         const room = hs.reduce((a, h) => a + h, 0) - over;
@@ -1371,7 +1373,7 @@ function photoSaved(out, saved, st, inbox = null) {
   });
   // Never scroll: on a short screen, Leffy's words are trimmed to fit (the
   // full text is in his record and in Ask Leffy).
-  const main = $('.j-main');
+  const main = $('.sh-content');
   if (main.scrollHeight > main.clientHeight + 1) main.classList.add('tight');
   if (main.scrollHeight > main.clientHeight + 1) main.classList.add('tighter');
   on('[data-done]', () => (inbox ? todayScreen() : healthScreen()));

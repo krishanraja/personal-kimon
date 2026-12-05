@@ -61,7 +61,7 @@ export const STATES = [
   { app: 'family', scenario: 'demo', name: 'fam-record', go: async () => {} },
   { app: 'family', scenario: 'empty', name: 'fam-record-empty', go: async () => {} },
   { app: 'family', scenario: 'emergency', name: 'fam-record-emergency', go: async () => {} },
-  { app: 'family', scenario: 'demo', name: 'fam-think', go: async p => { await tap(p, '[data-think]'); await p.waitForTimeout(1600); } },
+  { app: 'family', scenario: 'demo', name: 'fam-think', go: async p => { await tap(p, '#shAct'); await p.waitForTimeout(1600); } },
   { app: 'family', scenario: 'demo', name: 'fam-results', go: async p => tap(p, '#rec [data-go="results"]') },
   { app: 'family', scenario: 'demo', name: 'fam-todo', go: async p => tap(p, '#rec [data-go="todo"]') },
   { app: 'family', scenario: 'demo', name: 'fam-questions', go: async p => tap(p, '#rec [data-go="questions"]') },

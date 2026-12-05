@@ -66,3 +66,32 @@ export function grid(rows = []) {
   return `<svg class="vz vz-grid" viewBox="0 0 ${7 * (cs + gap) - gap} ${rows.length * (cs + gap) - gap}" aria-hidden="true">${rows.map((row, r) => row.map((v, i) =>
     `<rect class="vz-h${Math.max(0, Math.min(4, v))}" x="${i * (cs + gap)}" y="${r * (cs + gap)}" width="${cs}" height="${cs}" rx="3"/>`).join('')).join('')}</svg>`;
 }
+
+// Seven day wells, oldest first (the approved shell's tablets and readings
+// visual): done filled, missed empty, today dashed when not yet done.
+export function wells(days = []) {
+  const w = 9, g = 4;
+  return `<svg class="vz vz-wells" viewBox="0 0 ${days.length * (w + g) - g} 40" width="${days.length * (w + g) - g}" height="40" aria-hidden="true">${days.map((d, i) => {
+    const x = i * (w + g);
+    const base = `<rect x="${x}" y="0" width="${w}" height="40" rx="4" fill="#14202a" fill-opacity=".08"/>`;
+    if (d === 'done') return base + `<rect x="${x}" y="0" width="${w}" height="40" rx="4" fill="#14202a" fill-opacity=".78"/>`;
+    if (d === 'today') return base + `<rect x="${x + .75}" y=".75" width="${w - 1.5}" height="38.5" rx="3.5" fill="none" stroke="#14202a" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="2.5 2"/>`;
+    return base;
+  }).join('')}</svg>`;
+}
+
+// Two wells, before and after (heights relative to the larger).
+export function pairWells(a, b) {
+  const m = Math.max(a, b) || 1, h = v => Math.max(2, (v / m) * 40);
+  return `<svg class="vz vz-pair" viewBox="0 0 30 40" width="30" height="40" aria-hidden="true"><rect x="0" y="0" width="13" height="40" rx="5" fill="#14202a" fill-opacity=".08"/><rect x="0" y="${40 - h(a)}" width="13" height="${h(a)}" rx="5" fill="#14202a" fill-opacity=".32"/><rect x="17" y="0" width="13" height="40" rx="5" fill="#14202a" fill-opacity=".08"/><rect x="17" y="${40 - h(b)}" width="13" height="${h(b)}" rx="5" fill="#14202a" fill-opacity=".85"/></svg>`;
+}
+
+// The shell's sparkline: solid ink line, dashed target, no text.
+export function inkSpark(values = [], target = null) {
+  const pts = values.map((v, i) => [i, v]).filter(p => p[1] != null);
+  if (pts.length < 2) return '';
+  const all = pts.map(p => p[1]).concat(target ? [target] : []);
+  const lo = Math.min(...all) - 2, hi = Math.max(...all) + 2;
+  const x = i => (4 + (i / Math.max(1, values.length - 1)) * 86).toFixed(1), y = v => (40 - ((v - lo) / (hi - lo || 1)) * 36).toFixed(1);
+  return `<svg class="vz vz-ink" viewBox="0 0 96 44" width="96" height="44" preserveAspectRatio="none" aria-hidden="true">${target ? `<line x1="2" x2="94" y1="${y(target)}" y2="${y(target)}" stroke="#14202a" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ''}<path d="${pts.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i)} ${y(v)}`).join(' ')}" fill="none" stroke="#14202a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}

@@ -12,6 +12,8 @@ import { canRecord, startRecording, transcribeBlob } from '/js/recorder.js';
 import { mountChat, refreshChat, sendToChat, checkPending, stopSpeaking, photoToChat, showChat } from '/js/chat.js';
 import { person, matchPerson, CALL_OPTIONS } from '/js/people.js';
 import { doctorSummary, summaryLines, nextQuestions, appointment, apptLine } from '/js/for-doctor.js';
+import { setFrame } from '/js/frame.js';
+import { ICONS, paginate } from '/js/shell.js';
 
 /* ---------------- tiny helpers ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -187,7 +189,7 @@ async function boot() {
   document.body.classList.toggle('as-kimon', isKimon());
   $('#homeBtn').hidden = !isKimon();
   // Labels speak the way this person does: "Ask Dad", "Ask Kim".
-  $('[data-go="check"] span').textContent = isKimon() ? 'Check-in' : `Ask ${me().him}`;
+  $('[data-go="check"] .nav-l').textContent = isKimon() ? 'Check-in' : `Ask ${me().him}`;
   $('#login').hidden = true; $('#app').hidden = false;
   buildCheck(); buildRecord(); buildDad(); buildChat();
   // Kimon's "Ask Leffy" tab: open straight on the chat with his own four tabs.
@@ -202,24 +204,34 @@ async function boot() {
 // ask: a question he chose in his own app (a letter's "Ask Leffy about
 // this"), handed over in sessionStorage (handoff.js) and asked once.
 function kimonLeffy(ask = '') {
-  const ico = { today: '<path d="M6 3.5h11a2 2 0 0 1 2 2v15H7.5A2.5 2.5 0 0 1 5 18V4.5a1 1 0 0 1 1-1z"/><path d="M5 18a2.5 2.5 0 0 1 2.5-2.5H19"/><path d="M9 7.5h6M9 11h4"/>', health: '<path d="M3 12h4l2-5 4 10 2-5h6"/>', meds: '<path d="M10.6 20.1a4.9 4.9 0 0 1-6.9-6.9l9.5-9.5a4.9 4.9 0 0 1 6.9 6.9z"/><path d="M8.4 8.4l7.2 7.2"/>' };
-  const nav = document.querySelector('.nav');
-  nav.innerHTML = [['today', 'Today'], ['health', 'Health'], ['meds', 'Medicines']].map(([k, l]) => `<a class="nav-btn" href="/me?tab=${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg><span>${l}</span></a>`).join('')
-    + `<button class="nav-btn" data-go="ask" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.6 4.4L16 9l-4.4 1.6L10 15l-1.6-4.4L4 9l4.4-1.6zM18 13l.9 2.1L21 16l-2.1.9L18 19l-.9-2.1L15 16l2.1-.9z"/></svg><span>Ask Leffy</span></button>`;
+  const ico = { today: ICONS.today, health: ICONS.health, meds: ICONS.meds };
+  const dock = document.querySelector('.sh-dock');
+  dock.querySelectorAll('.sh-dk').forEach(b => b.remove());
+  dock.querySelector('.sh-brand').insertAdjacentHTML('afterend', [['today', 'Today'], ['health', 'Health'], ['meds', 'Medicines']].map(([k, l]) => `<a class="sh-dk" href="/me?tab=${k}"><span class="sh-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg></span><span class="nav-l">${l}</span></a>`).join('')
+    + `<button type="button" class="sh-dk" data-go="ask" aria-current="page"><span class="sh-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.leffy}</svg></span><span class="nav-l">Ask Leffy</span></button>`);
+  document.body.classList.add('k');
+  $('#shWho').textContent = 'Kimon';
   $('#homeBtn').hidden = true;
   go('ask');
   if (ask) sendToChat(String(ask).slice(0, 600));
 }
 
 /* ---------------- tabs ---------------- */
-document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => {
+// One listener on the dock, so Kimon's rebuilt dock (kimonLeffy) works too.
+document.querySelector('.sh-dock').addEventListener('click', e => {
+  const b = e.target.closest('button.sh-dk[data-go]'); if (!b) return;
   if (b.dataset.go === 'record' && b.hasAttribute('aria-current')) recordHome();
   if (b.dataset.go === 'dad' && b.hasAttribute('aria-current')) dadHome();
   go(b.dataset.go);
-}));
+});
+// The bar for screens that do not set their own (the call check-in, the chat).
+const TITLES = { record: 'His record', dad: 'Monitor', ask: 'Ask Leffy' };
 function go(name) {
   document.querySelectorAll('.view').forEach(v => { v.hidden = v.dataset.view !== name; });
-  document.querySelectorAll('.nav-btn').forEach(b => { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('.sh-dk[data-go]').forEach(b => { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const app = $('#app'); app.classList.remove('sh-paged'); app.querySelector('.sh-pager').innerHTML = '';
+  setFrame({ title: name === 'check' ? (isKimon() ? 'Check-in' : `Ask ${me().him}`) : TITLES[name] || '' });
+  if (name === 'record') refreshRecord(); else if (name === 'dad') refreshDad();
   if (name !== 'ask') stopSpeaking(); else showChat();
   requestAnimationFrame(fitAll);
 }
@@ -273,7 +285,10 @@ function fit(box) {
   drops.forEach(d => { d.hidden = false; });
   while (box.scrollHeight > box.clientHeight + 1 && drops.length) drops.pop().hidden = true;
 }
-function fitAll() { document.querySelectorAll('.view:not([hidden]) .fit').forEach(fit); document.querySelectorAll('.view:not([hidden])').forEach(fitScreen); }
+function fitAll() {
+  document.querySelectorAll('.view:not([hidden]) .fit').forEach(fit);
+  document.querySelectorAll('.view:not([hidden])').forEach(v => { const t = v.querySelector('.rec.sh-tiles'); if (t) paginate(t, +($('#app').dataset.page || 0), t); else fitScreen(v); });
+}
 addEventListener('resize', () => requestAnimationFrame(fitAll));
 wireDecks();
 

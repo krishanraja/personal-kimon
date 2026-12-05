@@ -10,6 +10,9 @@ import { picture, bpTarget } from './picture-model.js';
 import { pictureCard, thinkSheetHtml, fetchThink } from './picture-view.js';
 import { spark, ring, minibars } from './viz.js';
 import { fitScreen } from './fit.js';
+import { setFrame } from './frame.js';
+import { tile, paginate } from './shell.js';
+import { wells, pairWells, inkSpark } from './viz.js';
 
 let ctx, root, view = 'home', resultIdx = 0, todoGroup = null, qPage = 0, hPage = 0;
 
@@ -24,13 +27,15 @@ const BACK = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
 const CHEV = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 
 function render() {
+  root.classList.remove('sh-tiles');
   const canon = ctx.canon();
   if (!canon) {
     root.innerHTML = `<div class="rec-empty"><p class="kicker">His record</p><h3>${ctx.session().sheetConfigured === false ? 'The family sheet is not connected yet' : 'Loading his record'}</h3></div>`;
     return;
   }
+  setFrame({ el: root, title: 'His record' });
   ({ home, results: resultsView, todo: todoView, questions: questionsView, history: historyView }[view] || home)(canon);
-  requestAnimationFrame(() => { root.querySelectorAll('.fit').forEach(ctx.fit); fitScreen(root.closest('.view') || root); });
+  if (view !== 'home') requestAnimationFrame(() => { root.querySelectorAll('.fit').forEach(ctx.fit); fitScreen(root.closest('.view') || root); });
 }
 
 function go(v) { view = v; render(); }
@@ -78,44 +83,37 @@ function home(canon) {
   const hasMeds = !currentMeds(canon).empty;
   const ldlCard = resultCards(m, { ldl }).find(c => c.key === 'ldl' && !c.missing);
 
+  const since = pic.items.find(x => x.kind === 'since');
+  const adh = pic.items.find(x => x.kind === 'adherence');
+  const sym = pic.items.find(x => x.kind === 'symptoms');
+  const open = (canon.gaps || []).filter(g => g.status !== 'closed').length;
+  const hist = historyEvents ? historyEvents(canon).length : 0;
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const sf = since?.facts;
+  // The hero: what has changed since cardiology last saw him; before that
+  // exists, where things are on his pathway.
+  const hero = sf && sf.avg
+    ? tile({ hero: true, tone: 'coral', label: 'Next visit', when: `Since ${fmtDate(sf.contact.day)}`, fig: String(sf.avg), viz: sf.pre ? pairWells(sf.pre, sf.avg) : '', sub: sf.pre ? `top number average, was ${sf.pre}` : 'top number average', extra: sf.rest?.length ? cap(sf.rest.join('; ')) + '.' : '', tap: 'data-stage aria-label="Where things are"' })
+    : tile({ hero: true, tone: 'coral', label: 'Where things are', fig: STAGES[st.i], sub: apptLine, tap: 'data-stage' });
   const tiles = [
-    b ? `<button class="tl sky wide" data-go="results" aria-label="Blood pressure, 7-day average ${b.week ? `${b.week.sys} over ${b.week.dia}` : 'none'}">
-        <span class="tl-h">Blood pressure</span>
-        <span class="tl-row"><b class="tl-fig">${b.week ? `${b.week.sys}/${b.week.dia}` : `${b.latest.sys}/${b.latest.dia}`}</b><span class="tl-vz">${spark(days14, { target: target?.sys ?? null, w: 140, h: 44 })}</span></span>
-        <span class="tl-sub">${b.week ? '7-day average' : 'latest'}${target ? `, dashed line is the ${target.sys}/${target.dia} target` : ''}</span></button>` : '',
-    hasMeds ? `<button class="tl lemon" data-go-dad aria-label="Tablets ticked ${tab7} of 7 days">
-        <span class="tl-h">Tablets</span>
-        <span class="tl-row"><b class="tl-fig">${tab7}<small>/7</small></b><span class="tl-vz">${ring(tab7 / 7)}</span></span>
-        <span class="tl-sub">days ticked this week</span></button>` : '',
-    ldlCard ? `<button class="tl mint" data-go="results">
-        <span class="tl-h">Cholesterol (LDL)</span>
-        <span class="tl-row"><b class="tl-fig">${fmtNum(ldlCard.value)}</b><span class="tl-vz">${ring(Math.min(1, (ldl.target || 2) / ldlCard.value))}</span></span>
-        <span class="tl-sub">goal under ${esc(ldl.target)} · ${esc(fmtDate(ldlCard.hit.date))}</span></button>` : `<button class="tl mint" data-go="results"><span class="tl-h">Results</span><b class="tl-fig">${resultCards(m, { ldl }).filter(c => !c.missing).length}</b><span class="tl-sub">on file</span></button>`,
-].filter(Boolean);
+    qs.length ? tile({ tone: 'coral', label: 'Cardiologist', fig: `${qs.length} question${qs.length === 1 ? '' : 's'}`, sub: 'ready', action: { label: 'See them', attrs: 'data-go="questions"' } }) : '',
+    adh ? tile({ tone: 'mint', label: `Tablets since ${fmtDate(adh.facts.change.day)}`, fig: `${adh.facts.after} of ${adh.facts.of}`, viz: pairWells(adh.facts.before, adh.facts.after), sub: `days; ${adh.facts.before} of ${adh.facts.of} before` }) : '',
+    sym ? tile({ tone: 'lemon', label: 'Symptoms', fig: sym.facts.times ? `${sym.facts.times} times` : `${sym.facts.bp.n} days`, viz: sym.facts.bp ? pairWells(sym.facts.bp.on, sym.facts.bp.off) : '', sub: sym.facts.bp ? `${sym.facts.pair?.includes('dizzy') || !sym.facts.pair ? 'dizzy' : 'those'} days ${sym.facts.bp.on}, others ${sym.facts.bp.off}` : 'came up together' }) : '',
+    b ? tile({ tone: 'sky', label: 'Blood pressure', fig: b.week ? `${b.week.sys}/${b.week.dia}` : `${b.latest.sys}/${b.latest.dia}`, viz: inkSpark(days14, target?.sys ?? null), sub: `${b.week ? '7-day average' : 'latest'}${target ? `; target ${target.sys}/${target.dia}` : ''}`, tap: 'data-go="results"' }) : '',
+    hasMeds ? tile({ tone: 'mint', label: 'Tablets this week', fig: `${tab7} of 7`, viz: wells([...Array(7)].map((_, i) => tabs.has(melbDay(Date.now() - (6 - i) * 86400000)) ? 'done' : i === 6 ? 'today' : 'missed')), sub: 'days', tap: 'data-go-dad' }) : '',
+    ldlCard ? tile({ tone: 'lemon', label: 'Cholesterol', fig: `LDL ${fmtNum(ldlCard.value)}`, sub: `goal under ${ldl.target}; ${fmtDate(ldlCard.hit.date)}`, tap: 'data-go="results"' })
+      : tile({ tone: 'lemon', label: 'Results', fig: String(resultCards(m, { ldl }).filter(c => !c.missing).length), sub: 'on file', tap: 'data-go="results"' }),
+    tile({ tone: 'coral', label: 'To do', fig: open ? String(open) : 'Clear', sub: nu ? nu.title : 'nothing open', tap: 'data-go="todo"' }),
+    hist ? tile({ tone: 'sky', label: 'History', fig: String(hist), sub: 'events on file', tap: 'data-go="history"' }) : '',
+  ].filter(Boolean);
 
-  root.innerHTML = `
-    <div class="home">
-      <section class="home-pic" aria-label="The picture">
-        <div class="sec-h"><h2>The picture</h2>${pic.items.length ? '<button class="pillbtn" data-think>Think it through</button>' : ''}</div>
-        ${pic.top.length ? `<div class="pic-one" data-n="${pic.top.length}">${pic.top.map((x, i) => `<div class="pic-slot"${i ? ' aria-hidden="true" data-off' : ''}>${pictureCard(x, { pager: pic.top.length > 1 ? { i, n: pic.top.length } : null })}</div>`).join('')}</div>`
-          : `<article class="pic"><p class="pic-h">Nothing to connect yet. A week of his readings is enough to start.</p></article>`}
-      </section>
-      <section class="home-side">
-        <button class="path" data-stage data-shed="2" aria-label="Update where things are">
-          <div class="stepper" aria-hidden="true">${STAGES.map((_, k) => `<i class="${k < st.i ? 'done' : k === st.i ? 'now' : ''}"></i>`).join('')}</div>
-          <span class="path-row"><b>${esc(STAGES[st.i])}</b><span class="path-appt">${esc(apptLine)}</span></span>
-        </button>
-        <nav class="spokes" aria-label="His record"><button class="pillbtn soft" data-go="results">Results</button><button class="pillbtn soft" data-go="todo">To do</button><button class="pillbtn soft" data-go="questions">Questions</button><button class="pillbtn soft" data-go="history">History</button></nav>
-        <div class="tiles" data-shed="3" data-must-fit>${tiles.join('')}</div>
-        ${nu ? `<button class="next" data-nextup data-shed="1"><span class="next-k">Next up</span><span class="next-title">${esc(nu.title)}</span>${CHEV}</button>` : ''}
-      </section>
-    </div>`;
-  root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
-  root.querySelector('[data-go-dad]')?.addEventListener('click', () => document.querySelector('.nav [data-go="dad"]')?.click());
+  setFrame({ el: root, title: 'His record', chip: { text: booked ? apptLine : 'No appointment' }, act: pic.items.length ? { label: 'Think it through', onClick: () => thinkSheet() } : null });
+  root.innerHTML = hero + `<div class="sh-grid">${tiles.join('')}</div>`;
+  root.classList.add('sh-tiles');
+  root.querySelectorAll('[data-go]').forEach(el => el.onclick = () => go(el.dataset.go));
+  root.querySelector('[data-go-dad]')?.addEventListener('click', () => document.querySelector('.sh-dk[data-go="dad"]')?.click());
   root.querySelector('[data-stage]').onclick = () => stageSheet(canon);
-  root.querySelector('[data-nextup]')?.addEventListener('click', () => nu.gap ? taskSheet(canon, nu.gap) : go('todo'));
-  root.querySelector('[data-think]')?.addEventListener('click', () => thinkSheet());
-  wirePicOne(root.querySelector('.pic-one'));
+  requestAnimationFrame(() => paginate(root, 0, root));
 }
 
 // One picture card at a time; every card shares one height, so nothing moves.
@@ -221,8 +219,7 @@ function resultsView(canon) {
   const cards = resultCards(m, { ldl: ldlContext(canon, m) });
   if (!cards.length) {
     root.innerHTML = spokeHead('Results') + `<article class="card"><div class="fit"><h3>No results on file yet</h3></div></article>`;
-    root.querySelector('[data-back]').onclick = () => go('home');
-    return;
+      return;
   }
   resultIdx = Math.min(resultIdx, cards.length - 1);
   const c = cards[resultIdx];
@@ -244,7 +241,6 @@ function resultsView(canon) {
   root.innerHTML = spokeHead('Results') + `
     <div class="chipnav" role="tablist">${cards.map((x, k) => `<button role="tab" aria-selected="${k === resultIdx}" data-k="${k}"><i class="dot ${x.missing ? 'none' : x.tone}"></i>${esc(x.def.short)}</button>`).join('')}</div>
     <article class="card mcard"><div class="fit">${body}</div>${foot}</article>`;
-  root.querySelector('[data-back]').onclick = () => go('home');
   root.querySelectorAll('.chipnav [data-k]').forEach(b => b.onclick = () => { resultIdx = +b.dataset.k; render(); });
   root.querySelector('[data-photo]').onclick = () => ctx.addPhoto();
   // Kimon asks in his own words; the family asks about him.
@@ -256,7 +252,8 @@ function resultsView(canon) {
 }
 
 function spokeHead(title) {
-  return `<header class="spoke-head"><button class="back" data-back aria-label="Back to his record">${BACK}<span>His record</span></button><h2>${esc(title)}</h2></header>`;
+  setFrame({ el: root, title, back: () => go('home') });
+  return '';
 }
 
 function swipe(el, onMove) {
@@ -331,7 +328,6 @@ function todoView(canon) {
         return `<button class="task ${st}" data-gap="${esc(g.id)}"><span class="t-title">${esc(plainTask(g))}</span><span class="t-how drop">${esc(taskHow(g, canon.questions))}</span><i class="tstat ${st}">${STATUS_LABEL[st]}</i></button>`;
       }).join('')}</div>` : '<h3>Nothing to find out</h3>'}
     </div></article>`;
-  root.querySelector('[data-back]').onclick = () => go('home');
   root.querySelectorAll('[data-grp]').forEach(b => b.onclick = () => { todoGroup = b.dataset.grp; render(); });
   root.querySelectorAll('[data-gap]').forEach(b => b.onclick = () => taskSheet(canon, gaps.find(g => g.id === b.dataset.gap)));
 }
@@ -409,7 +405,6 @@ function questionsView(canon) {
       <button class="btn ghost" data-addq>+ Add</button>
       <button class="btn primary grow" data-appt>Appointment mode</button>
     </div>`;
-  root.querySelector('[data-back]').onclick = () => go('home');
   wirePager(pages.length, () => qPage, v => { qPage = v; });
   root.querySelectorAll('[data-q]').forEach(b => b.onclick = () => questionSheet(canon, canon.questions.find(q => q.id === b.dataset.q)));
   root.querySelector('[data-addq]').onclick = () => addQuestionSheet(canon);
@@ -533,6 +528,5 @@ function historyView(canon) {
           <span class="ev-body"><b>${esc(e.title)}${e.count > 1 ? ` (${e.count}x)` : ''}</b>${u ? ` <i class="chip ${u[1]}">${u[0]}</i>` : ''}<span>${esc(e.detail)}</span>${e.answer ? `<span class="ev-ans">${esc(e.answer)}</span>` : ''}</span>
         </button></div>`;
       }).join('') || '<p class="soft">Nothing recorded yet.</p>'}</div></article>`;
-  root.querySelector('[data-back]').onclick = () => go('home');
   root.querySelectorAll('[data-concern]').forEach(b => b.onclick = () => ctx.openAsk(b.dataset.concern));
 }

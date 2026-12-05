@@ -222,9 +222,10 @@ function sinceContact(canon, now, w) {
   const syms = symptomDays(canon).filter(x => new Date(x.ts).getTime() > from);
   const results = (canon.testResults || []).filter(r => !/blood pressure|\bBP\b/i.test(r.test) && iso(r.date) > c.day);
   const bits = [];
+  let avg = null, pre = null;
   if (after.length) {
-    const avg = Math.round(after.reduce((s, r) => s + r.sys, 0) / after.length);
-    const pre = before.length >= 3 ? Math.round(before.reduce((s, r) => s + r.sys, 0) / before.length) : null;
+    avg = Math.round(after.reduce((s, r) => s + r.sys, 0) / after.length);
+    pre = before.length >= 3 ? Math.round(before.reduce((s, r) => s + r.sys, 0) / before.length) : null;
     bits.push(`${plural(after.length, 'reading')} averaging ${avg}${pre !== null ? ` (was ${pre})` : ''}`);
   }
   for (const x of changes) bits.push(changed(x));
@@ -240,7 +241,7 @@ function sinceContact(canon, now, w) {
     parts: { consequence: changes.length || symIds.length ? 2.5 : 1.5, novelty: Math.min(1.5, 0.6 + bits.length * 0.25), quality: Math.min(1, after.length / 10 + 0.3) },
     figure: { value: String(weeks), label: weeks === 1 ? 'week since' : 'weeks since' },
     visual: { type: 'count', n: bits.length },
-    facts: { contact: c, readings: after.length, changes: changes.length, symptoms: symIds, results: results.length, weeks },
+    facts: { contact: c, readings: after.length, changes: changes.length, symptoms: symIds, results: results.length, weeks, avg, pre, rest: bits.slice(after.length ? 1 : 0) },
   };
 }
 

@@ -1,5 +1,15 @@
 # HANDOVER: for the next AI taking over
 
+## 2026-12-05 update (the approved app shell, built into both apps; branch claude/calm-reskin-insight, awaiting Krish's reaction)
+
+Krish approved one screen system as mocks on 5 Dec (docs/design/2026-12-05-app-shell: SYSTEM.md, the mocks, APPROVAL.md), and it is now built into both apps. Read now-notes/2026-12-05-app-shell.md first. Where things live:
+- `public/shell.css`: the shell styles, `sh-` prefix, scoped to `body.sh`; `body.sh.k` is Kimon's larger sizes.
+- `public/js/shell.js`: `tile()`, `shell()` (used by /me), `paginate()` (fills page 1 while tiles fit whole; the rest go behind the segmented pager).
+- `public/js/frame.js`: the family app's bar (title, chip, back, primary action). Every family screen calls `setFrame({ el: root, ... })`; a view that is not showing leaves it alone.
+- `public/index.html`: the family app's shell markup. The dock uses `.sh-dk[data-go]`; the old `.nav` and `.nav-btn` are gone.
+- The older tile and deck CSS in app.css and me.css still loads. The spokes (Results, To do, Questions, History, Care plan, His log) still use their older card styles inside the shell; their title and back button sit in the shell bar.
+- `node scripts/visual.mjs` stays the gate: 0 problems at all 7 sizes before anything is shown.
+
 ## 2026-12-04 update (calm reskin and the picture, branch claude/calm-reskin-insight, awaiting Krish's yes)
 - No scroll anywhere but the chat thread: `public/js/fit.js` pages `[data-deck]`
   containers (Back, Next, "3 to 5 of 12", swipe, arrow keys) and drops

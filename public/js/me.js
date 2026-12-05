@@ -22,6 +22,8 @@ import { picture } from './picture-model.js';
 import { pictureCard, fetchThink } from './picture-view.js';
 import { spark, ring } from './viz.js';
 import { fitScreen, wireDecks } from './fit.js';
+import { shell, tile } from './shell.js';
+import { wells, pairWells, inkSpark } from './viz.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -181,21 +183,19 @@ const link = (label, attrs) => `<button class="j-esc" ${attrs}>${esc(label)}</bu
 /* ---------- the frame ---------- */
 let tab = 'today';
 let current = () => todayScreen();
-function frame({ eyebrow = '', title, back = null, body, act = '', tabId = tab, unwell = false, stale = false }) {
+// Every screen of his app sits in the approved shell (public/js/shell.js):
+// title, date and status chip in the top bar, the four sections in the
+// navigation, the action in one fixed place. tiles: true for tile screens.
+function frame({ eyebrow = '', title, back = null, body, act = '', tabId = tab, unwell = false, stale = false, tiles = false, chip = null }) {
   tab = tabId;
-  // A stale copy takes the eyebrow's place: one calm line, the whole header to tap.
   const staleLine = stale && !back && loadedAt
-    ? `<button class="j-stale" data-stale aria-label="${esc(`Showing what this phone saved on ${new Date(loadedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: TZ })}. Tap to try again.`)}">${ic('clock', 's16')}<span>Last updated ${esc(fmtDate(melbDay(loadedAt)))} · tap to refresh</span></button>`
+    ? `<button class="sh-stale" data-stale aria-label="${esc(`Showing what this phone saved on ${new Date(loadedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: TZ })}. Tap to try again.`)}">${ic('clock', 's16')}<span>Last updated ${esc(fmtDate(melbDay(loadedAt)))}, tap to refresh</span></button>`
     : '';
-  const t = (id, icon, label) => `<button class="j-tab" data-tab="${id}"${tab === id && !unwell ? ' aria-current="page"' : ''}>${ic(icon)}<span>${label}</span></button>`;
-  app.innerHTML = `<header class="j-top">${back ? `<button class="j-backbtn" data-back aria-label="Back">${ic('back')}</button>` : ''}
-      <div class="j-title">${staleLine || (eyebrow && !back ? `<span class="eyebrow">${esc(eyebrow)}</span>` : '')}<h1>${esc(title)}</h1></div>
-</header>
-    <main class="j-main">${body}${act ? `<div class="j-act j-push">${act}</div>` : ''}</main>
-    <nav class="j-nav" aria-label="Sections">${t('today', 'journal', 'Today')}${t('health', 'trend', 'Health')}${t('meds', 'pill', 'Medicines')}${t('leffy', 'leffy', 'Ask Leffy')}</nav>`;
-  app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
-  if (back) $('[data-back]').onclick = back;
-  requestAnimationFrame(() => fitScreen($('.j-main')));
+  const nav = [['today', 'today', 'Today'], ['health', 'health', 'Health'], ['meds', 'meds', 'Medicines'], ['leffy', 'leffy', 'Ask Leffy']]
+    .map(([id, icon, label]) => ({ id, icon, label, current: tab === id && !unwell }));
+  shell(app, { app: 'me', title, date: back && eyebrow ? eyebrow : '', chip, nav, actHtml: act, back, body: staleLine + body, free: !tiles, who: 'Kimon' });
+  app.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => go(b.dataset.nav));
+  requestAnimationFrame(() => { if (!tiles) fitScreen($('.sh-content')); });
   if (staleLine) $('[data-stale]').onclick = () => retryLoad();
 }
 function go(id) {
@@ -219,7 +219,9 @@ function px(v) {
 }
 function fits(rowVar, other) {
   const rowH = px(rowVar), gap = px('--gap');
-  const h = (app.clientHeight || innerHeight) - 128 - 16 - 54 - other - gap * 2;
+  const wide = innerWidth > innerHeight && innerWidth >= 600;
+  const content = wide ? innerHeight - 72 - 12 : innerHeight - 80 - (72 + 20 + 52 + 14);
+  const h = content - other - gap * 2;
   return Math.max(1, Math.floor(h / rowH));
 }
 
@@ -314,33 +316,33 @@ function todayScreen() {
   const days14 = [...Array(14)].map((_, i) => { const k = melbDay(Date.now() - (13 - i) * 86400000); const day = rsAll.filter(x => melbDay(x.at) === k); return day.length ? Math.round(day.reduce((a, x) => a + x.sys, 0) / day.length) : null; });
   const tabSet = tabletsDays();
   const tab7 = [...Array(7)].filter((_, i) => tabSet.has(melbDay(Date.now() - i * 86400000))).length;
-  const d = new Date();
+  // Today in the approved shell: one hero tile, then equal tiles.
+  const em = pic?.items[0]?.kind === 'emergency';
+  const hero = em
+    ? tile({ tone: 'em', hero: true, label: 'Emergency', fig: 'Call 000 now', sub: 'You logged chest pain. Sit down and call.', action: { label: 'Call 000', attrs: 'data-call000' } })
+    : tile({ tone: 'sky', hero: true, label: 'Blood pressure', when: r ? 'Today' : s.last ? (melbDay(s.last.at) === melbDay(Date.now() - 86400000) ? 'Yesterday' : fmtDate(melbDay(s.last.at))) : '',
+      fig: r ? `${r.sys}/${r.dia}` : s.last ? `${s.last.sys}/${s.last.dia}` : 'None yet', viz: inkSpark(days14),
+      sub: r ? (rStatus === 'wait' ? 'Waiting to send' : `Measured ${timeOf(r.at)}`) : rec === 'none' ? 'Past readings not loaded' : "Today's reading still due", tap: 'data-readings' });
+  const week = [...Array(7)].map((_, i) => { const k = melbDay(Date.now() - (6 - i) * 86400000); return tabSet.has(k) ? 'done' : i === 6 ? 'today' : 'missed'; });
+  const since = pic?.items.find(x => x.kind === 'since' && x.facts?.avg);
+  const top = pic?.items.find(x => !['emergency', 'ask'].includes(x.kind));
+  const tiles = [
+    s.newDoc ? tile({ tone: 'coral', label: 'New letter', fig: 'In your record', sub: s.newDoc.yours, action: { label: 'Read it', attrs: 'data-newdoc' } }) : '',
+    tile({ tone: 'mint', label: 'Tablets', fig: rec === 'none' ? 'Not loaded' : !s.toTick ? 'None daily' : `${tab7} of 7`, viz: s.toTick ? wells(week) : '', sub: s.toTick ? 'days this week' : '',
+      action: s.toTick && !s.took && rec !== 'none' ? { label: "Tick today's tablets", attrs: 'data-took' } : null }),
+    s.nudge ? tile({ tone: 'coral', label: `From ${/^(app|)$/i.test(s.nudge.from) ? 'family' : s.nudge.from}`, fig: `“${s.nudge.text}”`, quote: true, tap: 'data-talk' })
+      : tile({ tone: 'coral', label: 'Family', fig: sentToday ? 'Sent today' : 'Say hello', tap: 'data-talk' }),
+    since ? tile({ tone: 'lemon', label: 'Top number', when: `Since ${fmtDate(since.facts.contact.day)}`, fig: String(since.facts.avg), viz: since.facts.pre ? pairWells(since.facts.pre, since.facts.avg) : '', sub: since.facts.pre ? `average, was ${since.facts.pre}` : 'average', tap: 'data-picture' })
+      : top ? tile({ tone: 'lemon', label: 'Your picture', fig: top.figure.value, sub: top.figure.label, tap: 'data-picture' }) : '',
+  ].filter(Boolean);
+  const chipV = !storageOk ? { text: 'Not kept here', kind: 'watch' } : rec === 'none' ? { text: 'Not loaded', kind: 'watch' }
+    : s.waiting.length ? { text: `${s.waiting.length} to send`, kind: 'watch' } : left ? { text: `${left} due`, kind: 'todo' } : { text: 'All done', kind: 'todo' };
   frame({
-    eyebrow: d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: TZ }),
-    title: d.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: TZ }),
-    tabId: 'today', stale: isStale(),
-    body: `${s.newDoc ? newDocCard(s.newDoc) : ''}${picTile(pic)}
-      <section class="jt-grid" aria-label="Today"${pic?.urgency === 'emergency' ? ' data-shed="1"' : ''}>
-        <button class="jt bp wide" data-readings aria-label="${esc(r ? `Blood pressure today ${r.sys} over ${r.dia}` : 'Blood pressure: no reading today yet')}">
-          <span class="jt-h">Blood pressure${bpChip}</span>
-          <span class="jt-row">${r ? `<b class="jt-fig">${r.sys}/${r.dia}</b>` : `<b class="jt-fig dim">${s.last ? `${s.last.sys}/${s.last.dia}` : 'None yet'}</b>`}<span class="jt-vz">${spark(days14, { w: 120, h: 44 })}</span></span>
-          <span class="jt-sub">${r ? (rStatus === 'wait' ? 'Waiting to send' : `Measured ${esc(timeOf(r.at))}`) : s.last ? `Last: ${esc(whenLabel(s.last.at).replace(/^./, c => c.toLowerCase()))}` : rec === 'none' ? 'Past readings not loaded' : 'Add your first one'}</span>
-        </button>
-        <button class="jt tabl" data-meds aria-label="Today's tablets">
-          <span class="jt-h">Tablets</span>
-          <span class="jt-row"><b class="jt-fig sm">${rec === 'none' ? 'Not loaded' : s.meds.empty || !s.toTick ? 'None' : s.took ? 'Ticked' : 'To do'}</b><span class="jt-vz">${s.toTick ? ring(tab7 / 7) : ''}</span></span>
-          <span class="jt-sub">${s.toTick ? `${tab7} of 7 days` : 'none every day'}</span>
-        </button>
-        <button class="jt fam" data-talk aria-label="Family">
-          <span class="jt-h">Family</span>
-          <span class="jt-msg">${s.nudge ? `“${esc(s.nudge.text)}”` : sentToday ? 'Sent today' : 'Say hello'}</span>
-          <span class="jt-sub">${s.nudge ? `From ${esc(/^(app|)$/i.test(s.nudge.from) ? 'family' : s.nudge.from)}` : 'Tap to talk'}</span>
-        </button>
-      </section>
-      <p class="jt-status" data-shed="1">${head}</p>
-`,
+    title: 'Today', tabId: 'today', stale: isStale(), tiles: true, chip: chipV,
+    body: `${hero}<div class="sh-grid">${tiles.join('')}</div>`,
     act,
   });
+  on('[data-call000]', () => { location.href = 'tel:000'; });
   on('[data-add]', () => bpEntry());
   on('[data-quick]', () => quickFlow());
   on('[data-checkin]', () => bodyCheck({ from: 'today' }));
@@ -391,7 +393,7 @@ function pictureScreen(back = null) {
   if (back) picBack = back; else if (back === null && arguments.length === 0) picBack = () => todayScreen();
   const pic = picture(canon || {}, new Date(), { whose: 'kimon' });
   frame({
-    title: 'Your picture', back: () => picBack(), tabId: 'today',
+    title: 'Your picture', back: () => picBack(),
     body: `<div class="j-pics" data-deck>${pic.top.map(x => pictureCard(x, { big: true })).join('')}</div>`,
     act: primary('Think it through', 'leffy', 'data-think'),
   });
@@ -400,12 +402,12 @@ function pictureScreen(back = null) {
 
 async function thinkScreen() {
   app.dataset.tabroot = '';
-  frame({ title: 'Think it through', back: () => pictureScreen(picBack), tabId: 'today', body: `<p class="j-note">Leffy is reading your picture as a whole.</p>` });
+  frame({ title: 'Think it through', back: () => pictureScreen(picBack), body: `<p class="j-note">Leffy is reading your picture as a whole.</p>` });
   let d;
   try { d = await fetchThink({ whose: 'kimon' }); }
-  catch (e) { frame({ title: 'Think it through', back: () => pictureScreen(picBack), tabId: 'today', body: `<p class="j-note">${esc(e.message)}</p>`, act: primary('Try again', 'q', 'data-again') }); on('[data-again]', () => thinkScreen()); return; }
+  catch (e) { frame({ title: 'Think it through', back: () => pictureScreen(picBack), body: `<p class="j-note">${esc(e.message)}</p>`, act: primary('Try again', 'q', 'data-again') }); on('[data-again]', () => thinkScreen()); return; }
   frame({
-    title: 'Think it through', back: () => pictureScreen(picBack), tabId: 'today',
+    title: 'Think it through', back: () => pictureScreen(picBack),
     body: `<div class="j-pics" data-deck>${d.paras.map(p => `<p class="j-card jt-para">${esc(p)}</p>`).join('')}${d.ask ? `<div class="j-card jt-para ask"><span class="jt-h">Ask next</span>${esc(d.ask)}</div>` : ''}</div>`,
     act: d.ask ? primary('Ask Leffy this', 'leffy', 'data-askit') : '',
   });

@@ -5,6 +5,9 @@ import { fmtDate, monthLine, changeWords, bpSeries } from './metrics.js';
 import { bpTarget } from './picture-model.js';
 import { gauge, ring, minibars } from './viz.js';
 import { fitScreen } from './fit.js';
+import { setFrame } from './frame.js';
+import { tile, paginate } from './shell.js';
+import { wells, inkSpark } from './viz.js';
 import { openSheet } from './record.js';
 import { currentMeds, medLine } from './meds-model.js';
 import { MED_CATALOG, MED_WHEN, strengthsOf } from './med-catalog.js';
@@ -23,8 +26,9 @@ export function dadHome() { view = 'home'; if (root) render(); }
 function render() {
   const canon = ctx.canon();
   if (!canon) { root.innerHTML = '<div class="rec-empty"><h3>Loading</h3></div>'; return; }
-  (view === 'plan' ? planView : home)(canon);
-  requestAnimationFrame(() => { root.querySelectorAll('.fit').forEach(ctx.fit); fitScreen(root.closest('.view') || root); });
+  root.classList.remove('sh-tiles');
+  ({ plan: planView, log: logView }[view] || home)(canon);
+  if (view !== 'home') requestAnimationFrame(() => { root.querySelectorAll('.fit').forEach(ctx.fit); fitScreen(root.closest('.view') || root); });
 }
 
 function ago(ts) {
@@ -36,44 +40,58 @@ function ago(ts) {
 // The month line already names this change: say it once.
 const sameChange = (month, c) => !!month?.since && month.since.name === c.name && month.since.day === c.day;
 
-function home(canon) {
+function feedOf(canon) {
   const m = monitor(canon);
-  const plan = readPlan(canon.profile);
-  const hasMeds = !currentMeds(canon).empty;
   // Latest few things, newest first: symptoms, what he said, the body check.
-  const feed = [
+  return [
     ...m.logs.map(l => ({ ts: l.ts, tag: TAGS.symptom, nid: l.nid, kind: 'Symptom', tone: (LEVEL[l.level] || LEVEL.soon)[1], text: l.summary.replace(/^SYMPTOM:\s*/, ''), chip: LEVEL[l.level] })),
     ...m.said.map(s => ({ ts: s.ts, kind: 'He said', tone: 'accent', text: s.text })),
     ...(m.lastCheck ? [{ ts: m.lastCheck.ts, tag: TAGS.check, nid: m.lastCheck.nid, kind: 'Body check', tone: (LEVEL[m.lastCheck.level] || LEVEL.routine)[1], text: m.lastCheck.summary.replace(/^BODY CHECK:\s*/, ''), chip: LEVEL[m.lastCheck.level] }] : []),
   ].sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 6);
+}
 
+function home(canon) {
+  const m = monitor(canon);
+  const plan = readPlan(canon.profile);
+  const hasMeds = !currentMeds(canon).empty;
+  const feed = feedOf(canon);
   // Red only for a true emergency; any other alert is something to watch.
   const top = m.alerts[0] || null;
   const em = top && top.level === 'emergency';
   const rs = bpSeries(canon.testResults || []).readings;
   const days7 = [...Array(7)].map((_, i) => { const k = melbDay(Date.now() - (6 - i) * 86400000); return rs.filter(r => melbDay(r.at) === k).length; });
   const target = bpTarget(canon);
+  const clean = t => t.replace(/^(SYMPTOM|BODY CHECK):\s*/, '');
+  const days14 = [...Array(14)].map((_, i) => { const k = melbDay(Date.now() - (13 - i) * 86400000); const d = rs.filter(r => melbDay(r.at) === k); return d.length ? Math.round(d.reduce((a, r) => a + r.sys, 0) / d.length) : null; });
+  const days7w = [...Array(7)].map((_, i) => days7[i] ? 'done' : i === 6 ? 'today' : 'missed');
+  const plan7 = { label: 'Care plan', attrs: 'data-plan' };
+  // The hero: a true emergency in red; anything else to watch in amber;
+  // otherwise his latest blood pressure.
+  const hero = em ? tile({ hero: true, tone: 'watch', label: 'Emergency', when: cap(ago(top.ts)), fig: 'Call 000', sub: clean(top.text), action: { label: 'He calls 000 now', attrs: 'data-call000' } }).replace('sh-tile sh-watch', 'sh-tile sh-em')
+    : top ? tile({ hero: true, tone: 'watch', label: 'Watching', when: cap(ago(top.ts)), fig: cap(top.levelWord || (/mild/i.test(top.text) ? 'mild' : 'to watch')), sub: clean(top.text), action: plan7 })
+    : m.bp ? tile({ hero: true, tone: 'sky', label: 'Blood pressure', when: cap(m.bp.readToday ? 'today' : ago(m.bp.latest.at)), fig: `${m.bp.latest.sys}/${m.bp.latest.dia}`, viz: inkSpark(days14, target?.sys ?? null), sub: m.bp.week ? `7-day average ${m.bp.week.sys}/${m.bp.week.dia}` : 'latest reading', action: plan7 })
+    : tile({ hero: true, tone: 'sky', label: `${him()} this week`, fig: m.lastSeen ? `Seen ${ago(m.lastSeen)}` : 'Nothing yet', sub: 'what he logs shows up here', action: plan7 });
   const tiles = [
-    m.bp ? `<div class="tl sky wide"><span class="tl-h">Blood pressure · ${esc(m.bp.readToday ? 'today' : ago(m.bp.latest.at))}</span>
-      <span class="tl-row"><b class="tl-fig">${m.bp.latest.sys}/${m.bp.latest.dia}</b><span class="tl-vz">${gauge(m.bp.latest.sys, { target: target?.sys ?? null })}</span></span>
-      <span class="tl-sub">${m.bp.week ? `7-day average ${m.bp.week.sys}/${m.bp.week.dia}` : 'latest reading'}</span></div>` : '',
-    m.bp ? `<div class="tl"><span class="tl-h">Readings</span><span class="tl-row"><b class="tl-fig">${m.bp.daysThisWeek}<small>/7</small></b><span class="tl-vz">${minibars(days7)}</span></span><span class="tl-sub">days this week</span></div>` : '',
-    hasMeds ? `<div class="tl lemon"><span class="tl-h">Tablets</span><span class="tl-row"><b class="tl-fig">${m.medsDays}<small>/7</small></b><span class="tl-vz">${ring(m.medsDays / 7)}</span></span><span class="tl-sub">days ticked</span></div>` : '',
-    `<div class="tl mint"><span class="tl-h">Body check</span><b class="tl-fig sm">${m.lastCheck ? esc(ago(m.lastCheck.ts)) : 'Not yet'}</b><span class="tl-sub">${m.checkDue ? 'due this week' : 'last done'}</span></div>`,
-    m.habitDays ? `<div class="tl"><span class="tl-h">${esc(plan.habits?.[0]?.text || 'His one thing')}</span><span class="tl-row"><b class="tl-fig">${m.habitDays}<small>/7</small></b><span class="tl-vz">${ring(m.habitDays / 7)}</span></span><span class="tl-sub">days done</span></div>` : '',
+    m.bp ? tile({ tone: 'sky', label: 'Readings', fig: `${m.bp.daysThisWeek} of 7`, viz: wells(days7w), sub: 'days this week' }) : '',
+    tile({ tone: 'lemon', label: 'Body check', fig: m.checkDue ? 'Due' : m.lastCheck ? cap(ago(m.lastCheck.ts)) : 'Not yet', sub: m.lastCheck ? `last ${ago(m.lastCheck.ts)}` : 'not done yet' }),
+    tile({ tone: 'coral', label: 'His log', fig: String(feed.length), sub: feed.length ? 'recent entries' : 'nothing this week', tap: feed.length ? 'data-log' : null }),
+    hasMeds ? tile({ tone: 'mint', label: 'Tablets', fig: `${m.medsDays} of 7`, sub: 'days ticked' }) : '',
+    m.habitDays ? tile({ tone: 'mint', label: plan.habits?.[0]?.text || 'His one thing', fig: `${m.habitDays} of 7`, sub: 'days done' }) : '',
   ].filter(Boolean);
-  root.innerHTML = `<div class="dad-home"><div class="dad-a">
-    <div class="sec-h"><h2>${esc(him())} this week</h2><a class="pillbtn soft" href="/me">His app</a></div>
-    ${top ? `<section class="pic ${em ? 'em' : 'watch'}">
-      <div class="pic-top"><span class="pic-when">${em ? 'Emergency' : 'Watching'}</span><span class="pic-on">${esc(ago(top.ts))}</span></div>
-      <p class="pic-h">${esc(top.text.replace(/^(SYMPTOM|BODY CHECK):\s*/, ''))}</p>
-      ${em ? `<a class="pillbtn" href="tel:000">He calls 000 now</a>` : `<button class="pillbtn soft" data-ask>Ask Leffy about this</button>`}</section>` : ''}
-    ${feed.length ? `<section class="dad-feed" data-deck data-shed="1">${feed.map(f => `<div class="ev"><span class="ev-kind">${esc(f.kind)}</span><span class="ev-body"><b>${esc(ago(f.ts))}</b><span>${esc(f.text)}</span></span>${f.tag ? `<button class="x" data-rm-ev="${feed.indexOf(f)}" aria-label="Remove this entry">×</button>` : ''}</div>`).join('')}</section>`
-      : `<p class="dad-quiet" data-shed="1">${m.lastSeen ? `Last seen ${esc(ago(m.lastSeen))}. No symptoms or messages this week.` : `Nothing from ${esc(him())} yet. What he logs shows up here.`}</p>`}
-    </div><div class="dad-b"><div class="tiles" data-deck>${tiles.join('')}</div>
-    <div class="row dad-actions"><button class="btn" data-plan>Care plan</button><button class="btn primary grow" data-nudge>Send a nudge</button></div>
-  </div></div>`;
-  root.querySelector('[data-plan]').onclick = () => { view = 'plan'; render(); };
+  setFrame({ el: root, title: 'Monitor', chip: em ? { text: 'Emergency', kind: 'em' } : top ? { text: `${m.alerts.length} to watch`, kind: 'watch' } : null, act: { label: 'Send a nudge', onClick: () => nudgeSheet(canon) } });
+  root.innerHTML = hero + `<div class="sh-grid">${tiles.join('')}</div>`;
+  root.classList.add('sh-tiles');
+  root.querySelector('[data-plan]')?.addEventListener('click', () => { view = 'plan'; render(); });
+  root.querySelector('[data-call000]')?.addEventListener('click', () => { location.href = 'tel:000'; });
+  root.querySelector('[data-log]')?.addEventListener('click', () => { view = 'log'; render(); });
+  requestAnimationFrame(() => paginate(root, 0, root));
+}
+
+// His log: the latest entries, one screen, with remove for a mistake.
+function logView(canon) {
+  const feed = feedOf(canon);
+  setFrame({ el: root, title: 'His log', back: () => { view = 'home'; render(); } });
+  root.innerHTML = `<section class="dad-feed" data-deck>${feed.map((f, i) => `<div class="ev"><span class="ev-kind">${esc(f.kind)}</span><span class="ev-body"><b>${esc(ago(f.ts))}</b><span>${esc(f.text)}</span></span>${f.tag ? `<button class="x" data-rm-ev="${i}" aria-label="Remove this entry">×</button>` : ''}</div>`).join('')}</section>`;
   // An entry logged by mistake: a "removed" marker hides it everywhere; the sheet keeps both.
   root.querySelectorAll('[data-rm-ev]').forEach(btn => btn.onclick = async () => {
     const f = feed[+btn.dataset.rmEv];
@@ -84,9 +102,8 @@ function home(canon) {
     const res = await ctx.save('note', r);
     ctx.toast(res.ok ? 'Removed' : 'Removed here. It will save when you are online.');
   });
-  root.querySelector('[data-nudge]').onclick = () => nudgeSheet(canon);
-  root.querySelector('[data-ask]')?.addEventListener('click', () => ctx.openAsk(`${him()} logged this: "${top.text.replace(/^(SYMPTOM|BODY CHECK):\s*/, '')}". What should we do?`));
 }
+const cap = t => String(t).charAt(0).toUpperCase() + String(t).slice(1);
 
 const NUDGES = ['Proud of you ♥', 'Time for your walk?', 'Did you take your tablets?', 'Can you do your body check?', 'How are you feeling today?'];
 function nudgeSheet(canon) {
@@ -120,7 +137,8 @@ function planView(canon) {
   const plan = readPlan(canon.profile);
   const draw = () => {
     const meds = currentMeds(canon);
-    root.innerHTML = `<header class="spoke-head"><button class="back" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Monitor</span></button><h2>Care plan</h2></header>
+    setFrame({ el: root, title: 'Care plan', back: () => { view = 'home'; render(); } });
+    root.innerHTML = `
     <article class="card"><div class="fit plan" data-deck>
       <p class="kicker">Habits · he sees one a day</p>
       ${plan.habits.map((h, i) => `<div class="plan-row"><button class="toggle ${h.on !== false ? 'on' : ''}" data-tog="${i}" aria-pressed="${h.on !== false}" aria-label="Turn ${esc(h.text)} ${h.on !== false ? 'off' : 'on'}"><i></i></button><span>${esc(h.text)}</span><button class="x" data-rm="${i}" aria-label="Remove">×</button></div>`).join('') || '<p class="soft">No habits yet.</p>'}
@@ -130,7 +148,6 @@ function planView(canon) {
       <button class="pill" data-addm>+ Add a medicine</button>
     </div></article>
     <button class="btn primary" data-save>Save care plan</button>`;
-    root.querySelector('[data-back]').onclick = () => { view = 'home'; render(); };
     root.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const h = plan.habits[+b.dataset.tog]; h.on = h.on === false; draw(); });
     root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { plan.habits.splice(+b.dataset.rm, 1); draw(); });
     // Medicines save straight to the shared list (with a change log), not the care plan.

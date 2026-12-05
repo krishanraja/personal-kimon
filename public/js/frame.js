@@ -1,0 +1,17 @@
+// The family app's fixed frame (the approved shell, in index.html): every
+// screen sets the bar's title, status chip and back button, and the one
+// primary action, through here, so they never move between screens.
+const $ = s => document.querySelector(s);
+// el: the view's element; a view that is not showing leaves the frame alone.
+export function setFrame({ title = '', chip = null, act = null, back = null, el = null } = {}) {
+  const t = $('#shTitle'); if (!t) return;
+  if (el && el.closest('.view')?.hidden) return;
+  t.textContent = title;
+  const c = $('#shChip');
+  c.hidden = !chip; c.textContent = chip?.text || ''; c.className = 'sh-chip' + (chip?.kind ? ' sh-' + chip.kind : '');
+  const b = $('#shBack');
+  b.hidden = !back; b.onclick = back || null;
+  const a = $('#shAct');
+  a.hidden = !act; a.textContent = act?.label || ''; a.onclick = act?.onClick || null;
+  $('#app')?.classList.toggle('sh-noact', !act);
+}

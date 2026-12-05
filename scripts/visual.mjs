@@ -25,16 +25,20 @@ const ONLY = arg('--only');
 export const SIZES = (arg('--sizes') || '320x640,390x844,412x915,844x390,1280x800,1440x900,1920x1080').split(',').map(s => s.split('x').map(Number));
 
 /* ---------- the states ---------- */
-// A target on a later deck page: turn the deck with Next until it shows.
+// A target on a later page: try each page of the shell's pager, then turn
+// any older deck with Next, until it shows.
 const tap = async (p, sel) => {
-  for (let i = 0; i < 6 && !(await p.locator(sel).first().isVisible().catch(() => false)); i++) {
+  const seen = () => p.locator(sel).first().isVisible().catch(() => false);
+  const pages = await p.locator('.sh-pager button').count().catch(() => 0);
+  for (let i = 0; i < pages && !(await seen()); i++) { await p.locator('.sh-pager button').nth(i).click(); await p.waitForTimeout(200); }
+  for (let i = 0; i < 6 && !(await seen()); i++) {
     const next = p.locator('[data-deck-next]:not([disabled])').first();
     if (!(await next.isVisible().catch(() => false))) break;
     await next.click(); await p.waitForTimeout(150);
   }
-  await p.locator(sel).first().click(); await p.waitForTimeout(350);
+  await p.locator(sel).first().click({ timeout: 8000 }); await p.waitForTimeout(350);
 };
-const meTab = async (p, id) => tap(p, `[data-tab="${id}"]`);
+const meTab = async (p, id) => tap(p, `[data-nav="${id}"], [data-tab="${id}"]`);
 export const STATES = [
   // Kimon's app
   { app: 'me', scenario: 'demo', name: 'me-today', go: async () => {} },
@@ -62,11 +66,11 @@ export const STATES = [
   { app: 'family', scenario: 'demo', name: 'fam-todo', go: async p => tap(p, '#rec [data-go="todo"]') },
   { app: 'family', scenario: 'demo', name: 'fam-questions', go: async p => tap(p, '#rec [data-go="questions"]') },
   { app: 'family', scenario: 'demo', name: 'fam-history', go: async p => tap(p, '#rec [data-go="history"]') },
-  { app: 'family', scenario: 'demo', name: 'fam-check', go: async p => tap(p, '.nav [data-go="check"]') },
-  { app: 'family', scenario: 'demo', name: 'fam-monitor', go: async p => tap(p, '.nav [data-go="dad"]') },
-  { app: 'family', scenario: 'watching', name: 'fam-monitor-watching', go: async p => tap(p, '.nav [data-go="dad"]') },
-  { app: 'family', scenario: 'demo', name: 'fam-plan', go: async p => tap(p, '.nav [data-go="dad"]').then(() => tap(p, '[data-plan]')) },
-  { app: 'family', scenario: 'demo', name: 'fam-chat', chat: true, go: async p => tap(p, '.nav [data-go="ask"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-check', go: async p => tap(p, '.sh-dk[data-go="check"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-monitor', go: async p => tap(p, '.sh-dk[data-go="dad"]') },
+  { app: 'family', scenario: 'watching', name: 'fam-monitor-watching', go: async p => tap(p, '.sh-dk[data-go="dad"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-plan', go: async p => tap(p, '.sh-dk[data-go="dad"]').then(() => tap(p, '[data-plan]')) },
+  { app: 'family', scenario: 'demo', name: 'fam-chat', chat: true, go: async p => tap(p, '.sh-dk[data-go="ask"]') },
 ];
 
 /* ---------- the checks, run in the page ---------- */
@@ -87,7 +91,7 @@ function audit({ minTap }) {
   const se = document.scrollingElement;
   if (se.scrollHeight > innerHeight + 1) add('page-scroll', null, `page is ${se.scrollHeight}px tall in ${innerHeight}px`);
   if (se.scrollWidth > innerWidth + 1) add('page-scroll', null, `page is ${se.scrollWidth}px wide in ${innerWidth}px`);
-  if (document.body.innerText.includes('—')) add('em-dash', null, (document.body.innerText.match(/.{0,40}—.{0,40}/) || [''])[0]);
+  if (document.body.innerText.includes('\u2014')) add('em-dash', null, (document.body.innerText.match(/.{0,40}\u2014.{0,40}/) || [''])[0]);
   const els = [...document.body.querySelectorAll('*')].filter(visible);
   for (const el of els) {
     const s = getComputedStyle(el);
@@ -180,7 +184,7 @@ const PLANTS = [
   ['clipped-text', () => { const d = document.createElement('p'); d.style.cssText = 'position:fixed;top:0;left:0;width:60px;height:20px;overflow:hidden;font-size:16px;z-index:9'; d.textContent = 'This sentence is far too long to fit in its little box'; document.body.appendChild(d); }],
   ['small-target', () => { const b = document.createElement('button'); b.textContent = 'x'; b.style.cssText = 'position:fixed;top:0;left:0;width:20px;height:20px;font-size:14px;z-index:9'; document.body.appendChild(b); }],
   ['tiny-text', () => { const d = document.createElement('span'); d.style.cssText = 'position:fixed;top:0;left:0;font-size:9px;z-index:9'; d.textContent = 'tiny'; document.body.appendChild(d); }],
-  ['em-dash', () => { const d = document.createElement('span'); d.style.cssText = 'position:fixed;top:0;left:0;font-size:16px;z-index:9'; d.textContent = 'a — b'; document.body.appendChild(d); }],
+  ['em-dash', () => { const d = document.createElement('span'); d.style.cssText = 'position:fixed;top:0;left:0;font-size:16px;z-index:9'; d.textContent = 'a \u2014 b'; document.body.appendChild(d); }],
   ['spill', () => { const d = document.createElement('div'); d.className = 'tl'; d.style.cssText = 'position:fixed;top:100px;left:10px;width:80px;height:60px;z-index:9'; d.innerHTML = '<svg style="position:absolute;left:50px;width:80px;height:20px"></svg>'; document.body.appendChild(d); }],
   ['clipped-text', () => { const d = document.createElement('p'); d.style.cssText = 'position:fixed;top:200px;left:0;width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;z-index:9'; d.textContent = 'An ellipsis cuts this sentence off'; document.body.appendChild(d); }],
   ['console-error', () => { console.error('planted console error'); }],

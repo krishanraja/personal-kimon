@@ -1,6 +1,6 @@
 # Build notes: decisions the approved mocks did not cover (5 Dec 2026)
 
-SYSTEM.md is the approved system and is unchanged. Bringing every screen of both apps into it ("Get 100% of this app to 100% of matching UI, predictability, stability, and completion", Krish, 5 Dec 2026) needed these calls. Each one is open to Krish's ruling.
+SYSTEM.md is the approved system and is unchanged. Bringing every screen of both apps into it ("Get 100% of this app to 100% of matching UI, predictability, stability, and completion", Krish, 5 Dec 2026) needed these calls. Krish approved all of them on 5 Dec (ruling at the end).
 
 1. **Panels.** Words and lists that are not a number (a write-up, the medicine list, questions, letters, history) sit on one surface panel: the tile's radius and padding on the surface colour, borderless. Panels and tiles are the only content blocks.
 2. **One pager, everywhere.** Every list that does not fit pages through the shell's segmented control under the title; no screen draws its own Back, Next or "1 to 3 of 12". Up to five pages show as numbers. More show Back, a window of three numbers, and Next, so the control keeps its size and place.
@@ -19,3 +19,5 @@ The render check (`node scripts/visual.mjs`) enforces the anatomy on every scree
 - the right section lit;
 - palette colours, the approved radii and the one font;
 - the title, back, action, navigation and pager in the same place on every screen of an app at each size.
+
+Ruling (Krish, 2026-12-05): "Approved". All eight decisions above stand as part of the system.

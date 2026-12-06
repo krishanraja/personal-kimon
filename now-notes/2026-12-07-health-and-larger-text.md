@@ -1,6 +1,6 @@
 # 2026-12-07: Health tab, Add a document, smaller nav labels, larger text
 
-Status: built on branch claude/calm-reskin-insight, not merged. It carries the 6 Dec note correction (the app shell is merged and live) as Krish asked ("fold it into the next change").
+Status: merged to main and live on 7 Dec (pull request #25), with `BESIDE_INBOX_ADDRESS` set on production at Krish's yes. A What's new card ("Add a letter or result") followed on the session branch; its Show me opens Add a document. It carries the 6 Dec note correction (the app shell is merged and live) as Krish asked ("fold it into the next change").
 
 What changed, at Krish's word:
 - "the text size of the labels in the bottom nav bar are too large by 20%". They rendered at 17px, because a font:inherit rule beat the 13/14px token. They are now 13.6px on the bottom bar and the sideways rail in both apps; the desktop sidebar is unchanged.

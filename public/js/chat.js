@@ -62,11 +62,11 @@ export function mountChat(root, context) {
   let p = null; try { p = JSON.parse(localStorage.getItem('kimon.pendingAsk') || 'null'); } catch { /* none */ }
   chat.msgs.forEach(m => { if (m.pending && !(p && p.id === m.id && Date.now() - p.ts < 15 * 60000)) { m.pending = false; m.failed = true; } });
   el.innerHTML = `
-    <header class="chat-head">
+    <div class="chat-head">
       <div class="lf-stage"><span class="lf-halo"></span><div id="lfHead"></div></div>
       <button class="chat-title" id="lfTitle" type="button" aria-label="What Leffy knows"><b>Leffy</b><span id="lfStatus" class="idle" aria-live="polite"></span></button>
       <button class="icon-btn" id="newChat" type="button" aria-label="Start a new chat">${ICON.compose}</button>
-    </header>
+    </div>
     <div class="thread" id="thread" role="log" aria-label="Chat with Leffy"></div>
     <div class="dock">
       <div class="suggest" id="suggest" aria-label="Suggested replies"></div>
@@ -301,9 +301,12 @@ function renderSuggest() {
   else pills = [];
   box.innerHTML = pills.map(p => `<button type="button" class="spill" data-pill>${esc(p)}</button>`).join('')
     + (!last ? `<button type="button" class="spill photo" data-photo>${ICON.cam}<span>Read a test result</span></button>` : '');
-  // One row that scrolls sideways; a soft edge shows when there is more.
-  const edge = () => box.classList.toggle('more', box.scrollLeft + box.clientWidth < box.scrollWidth - 4);
-  box.scrollLeft = 0; box.onscroll = edge; requestAnimationFrame(edge);
+  // Whole pills only, in up to two rows: any that would not fit are left out,
+  // never cut off and never scrolled to.
+  const trim = () => { const ps = [...box.children]; ps.forEach(p => { p.hidden = false; }); for (let i = ps.length - 1; i > 0 && box.scrollHeight > box.clientHeight + 1; i--) ps[i].hidden = true; };
+  requestAnimationFrame(trim);
+  if (!box.__ro) { box.__ro = new ResizeObserver(() => trim()); box.__ro.observe(box); }
+  box.__trim = trim;
   const unsaved = last?.role === 'leffy' && last.answer?.results?.some(r => !r.duplicate) && !last.resultsSaved ? last : null;
   box.querySelectorAll('[data-pill]').forEach(b => b.onclick = () => {
     navigator.vibrate?.(8);

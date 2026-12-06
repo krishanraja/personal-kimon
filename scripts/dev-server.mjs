@@ -41,7 +41,9 @@ if (process.env.MOCK_SHEET) {
     gaps: [{ id: 'G1', gap: 'Example knowledge gap', whatAnswersIt: 'A test', stepToClose: 'Ask GP', status: 'open', updated: '' }],
   };
   // MOCK_CANON_FILE: render a saved canon (keep real data outside the repo).
-  const fileSeed = process.env.MOCK_CANON_FILE ? JSON.parse(fs.readFileSync(process.env.MOCK_CANON_FILE, 'utf8')) : null;
+  const fileSeed = process.env.MOCK_CANON_FILE ? JSON.parse(fs.readFileSync(process.env.MOCK_CANON_FILE, 'utf8'))
+    // MOCK_DEMO=demo|empty|watching|emergency: an invented, lived-in record (scripts/fixtures/demo.mjs).
+    : process.env.MOCK_DEMO ? (await import('./fixtures/demo.mjs')).demoCanon(process.env.MOCK_DEMO) : null;
   const sheet = createSheetApi({ secret: 'mock', seed: fileSeed || seed });
   globalThis.__sheet = sheet;
   http.createServer((req, res) => {

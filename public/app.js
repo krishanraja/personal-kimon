@@ -1,4 +1,5 @@
 import { CONTACTS } from '/js/triage.js';
+import { fitScreen, wireDecks } from '/js/fit.js';
 import { newOpId } from '/js/outbox.js';
 import { currentMeds, medLine } from '/js/meds-model.js';
 import { mountRecord, refreshRecord, recordHome, openSheet } from '/js/record.js';
@@ -11,6 +12,8 @@ import { canRecord, startRecording, transcribeBlob } from '/js/recorder.js';
 import { mountChat, refreshChat, sendToChat, checkPending, stopSpeaking, photoToChat, showChat } from '/js/chat.js';
 import { person, matchPerson, CALL_OPTIONS } from '/js/people.js';
 import { doctorSummary, summaryLines, nextQuestions, appointment, apptLine } from '/js/for-doctor.js';
+import { setFrame } from '/js/frame.js';
+import { ICONS, paginate, pagerHtml, wirePager } from '/js/shell.js';
 
 /* ---------------- tiny helpers ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -92,7 +95,8 @@ async function flushQueue() {
   if (!left.length) toast('Saved everything that was waiting');
 }
 addEventListener('online', () => flushQueue().then(loadCanon));
-$('#sync').addEventListener('click', () => flushQueue().then(loadCanon));
+// The sync badge sits on the settings button: opening settings also syncs.
+$('#gearBtn').addEventListener('click', () => flushQueue().then(loadCanon));
 
 /* ---------------- login / boot ---------------- */
 function showLogin() {
@@ -186,7 +190,7 @@ async function boot() {
   document.body.classList.toggle('as-kimon', isKimon());
   $('#homeBtn').hidden = !isKimon();
   // Labels speak the way this person does: "Ask Dad", "Ask Kim".
-  $('[data-go="check"] span').textContent = isKimon() ? 'Check-in' : `Ask ${me().him}`;
+  $('[data-go="check"] .nav-l').textContent = isKimon() ? 'Check-in' : `Ask ${me().him}`;
   $('#login').hidden = true; $('#app').hidden = false;
   buildCheck(); buildRecord(); buildDad(); buildChat();
   // Kimon's "Ask Leffy" tab: open straight on the chat with his own four tabs.
@@ -201,24 +205,37 @@ async function boot() {
 // ask: a question he chose in his own app (a letter's "Ask Leffy about
 // this"), handed over in sessionStorage (handoff.js) and asked once.
 function kimonLeffy(ask = '') {
-  const ico = { today: '<path d="M6 3.5h11a2 2 0 0 1 2 2v15H7.5A2.5 2.5 0 0 1 5 18V4.5a1 1 0 0 1 1-1z"/><path d="M5 18a2.5 2.5 0 0 1 2.5-2.5H19"/><path d="M9 7.5h6M9 11h4"/>', health: '<path d="M3 12h4l2-5 4 10 2-5h6"/>', meds: '<path d="M10.6 20.1a4.9 4.9 0 0 1-6.9-6.9l9.5-9.5a4.9 4.9 0 0 1 6.9 6.9z"/><path d="M8.4 8.4l7.2 7.2"/>' };
-  const nav = document.querySelector('.nav');
-  nav.innerHTML = [['today', 'Today'], ['health', 'Health'], ['meds', 'Medicines']].map(([k, l]) => `<a class="nav-btn" href="/me?tab=${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg><span>${l}</span></a>`).join('')
-    + `<button class="nav-btn" data-go="ask" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.6 4.4L16 9l-4.4 1.6L10 15l-1.6-4.4L4 9l4.4-1.6zM18 13l.9 2.1L21 16l-2.1.9L18 19l-.9-2.1L15 16l2.1-.9z"/></svg><span>Ask Leffy</span></button>`;
+  const ico = { today: ICONS.today, health: ICONS.health, meds: ICONS.meds };
+  const dock = document.querySelector('.sh-dock');
+  dock.querySelectorAll('.sh-dk').forEach(b => b.remove());
+  dock.querySelector('.sh-brand').insertAdjacentHTML('afterend', [['today', 'Today'], ['health', 'Health'], ['meds', 'Medicines']].map(([k, l]) => `<a class="sh-dk" href="/me?tab=${k}"><span class="sh-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg></span><span class="nav-l">${l}</span></a>`).join('')
+    + `<button type="button" class="sh-dk" data-go="ask" aria-current="page"><span class="sh-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.leffy}</svg></span><span class="nav-l">Ask Leffy</span></button>`);
+  document.body.classList.add('k');
+  $('#shWho').textContent = 'Kimon';
+  // His app puts the date under every title: so does his Ask Leffy.
+  const day = o => new Date().toLocaleDateString('en-AU', { ...o, timeZone: 'Australia/Melbourne' });
+  $('#shTitle').insertAdjacentHTML('afterend', `<span class="sh-date"><span class="sh-dl-long">${day({ weekday: 'long', day: 'numeric', month: 'short' })}</span><span class="sh-dl-short">${day({ day: 'numeric', month: 'short' })}</span></span>`);
   $('#homeBtn').hidden = true;
   go('ask');
   if (ask) sendToChat(String(ask).slice(0, 600));
 }
 
 /* ---------------- tabs ---------------- */
-document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => {
+// One listener on the dock, so Kimon's rebuilt dock (kimonLeffy) works too.
+document.querySelector('.sh-dock').addEventListener('click', e => {
+  const b = e.target.closest('button.sh-dk[data-go]'); if (!b) return;
   if (b.dataset.go === 'record' && b.hasAttribute('aria-current')) recordHome();
   if (b.dataset.go === 'dad' && b.hasAttribute('aria-current')) dadHome();
   go(b.dataset.go);
-}));
+});
+// The bar for screens that do not set their own (the call check-in, the chat).
+const TITLES = { record: 'His record', dad: 'Monitor', ask: 'Ask Leffy' };
 function go(name) {
   document.querySelectorAll('.view').forEach(v => { v.hidden = v.dataset.view !== name; });
-  document.querySelectorAll('.nav-btn').forEach(b => { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('.sh-dk[data-go]').forEach(b => { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const app = $('#app'); app.classList.remove('sh-paged'); app.querySelector('.sh-pager').innerHTML = '';
+  setFrame({ title: name === 'check' ? (isKimon() ? 'Check-in' : `Ask ${me().him}`) : TITLES[name] || '' });
+  if (name === 'record') refreshRecord(); else if (name === 'dad') refreshDad(); else if (name === 'check') $('#checkDeck').__render?.();
   if (name !== 'ask') stopSpeaking(); else showChat();
   requestAnimationFrame(fitAll);
 }
@@ -230,23 +247,27 @@ const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
 
 function deck(el, cards, { onDone, start = 0, doneIcon = CHECK } = {}) {
   let i = start, dir = 1;
+  // In the shell: Next is the screen's one action, Back sits in the bar, and
+  // the cards are the shell's pager (SYSTEM.md rules 1, 3 and 4).
   function render() {
     const c = cards[i];
     el.innerHTML = `
       <article class="card ${c.cls || ''} ${dir < 0 ? 'back-anim' : ''}" aria-roledescription="card" aria-label="${i + 1} of ${cards.length}">
         <div class="fit">${c.html}</div>
-      </article>
-      <div class="deck-foot">
-        <button class="nav-arrow" data-prev aria-label="Previous" ${i === 0 ? 'disabled' : ''}>${ARROW_L}</button>
-        <div class="dots" aria-hidden="true">${cards.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
-        <button class="nav-arrow primary" data-next aria-label="${i === cards.length - 1 ? 'Done' : 'Next'}" ${c.lockNext ? 'disabled' : ''}>${i === cards.length - 1 ? doneIcon : ARROW_R}</button>
-      </div>`;
-    if (c.hideFoot) el.querySelector('.deck-foot').style.visibility = 'hidden';
-    el.querySelector('[data-prev]').onclick = () => move(-1);
-    el.querySelector('[data-next]').onclick = () => move(1);
+      </article>`;
+    setFrame({ el, title: $('#shTitle').textContent, back: i > 0 ? () => move(-1) : null, act: c.hideFoot ? null : { label: i === cards.length - 1 ? 'Done' : 'Next', onClick: () => move(1), disabled: !!c.lockNext } });
+    const pg = $('#app .sh-pager');
+    if (pg && cards.length > 1 && !el.closest('.view')?.hidden) {
+      $('#app').classList.add('sh-paged');
+      pg.innerHTML = pagerHtml(cards.length, i, 'Card');
+      // Only cards already reached can be opened from the pager.
+      pg.querySelectorAll('[data-pg]').forEach(b => { if (+b.dataset.pg > i) b.disabled = true; });
+      wirePager(pg, k => { if (k <= i) { dir = k > i ? 1 : -1; i = k; render(); } });
+    }
     c.mount?.(el.querySelector('.card'), api_);
     fit(el.querySelector('.fit'));
   }
+  el.__render = () => render();
   function move(d) {
     if (d > 0 && i === cards.length - 1) return onDone?.();
     i = Math.max(0, Math.min(cards.length - 1, i + d)); dir = d; render();
@@ -258,22 +279,26 @@ function deck(el, cards, { onDone, start = 0, doneIcon = CHECK } = {}) {
     if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null;
     if (Math.abs(dx) > 60 && !(dx < 0 && cards[i].lockNext)) move(dx < 0 ? 1 : -1);
   };
-  const api_ = { next: () => move(1), unlock: () => { cards[i].lockNext = false; el.querySelector('[data-next]').disabled = false; }, go: k => { dir = k > i ? 1 : -1; i = k; render(); } };
+  const api_ = { next: () => move(1), unlock: () => { cards[i].lockNext = false; $('#shAct').disabled = false; }, go: k => { dir = k > i ? 1 : -1; i = k; render(); } };
   render();
   return api_;
 }
 
-// Shrink text until the card fits. No scrollbars, ever.
+// Text never shrinks to fit. A card that is too tall drops its secondary
+// lines (.drop) last first, then the screen pages and sheds (fit.js).
 function fit(box) {
   if (!box || !box.isConnected || !box.clientHeight) return;
-  let fs = 19; box.style.setProperty('--fs', fs + 'px');
-  while (box.scrollHeight > box.clientHeight + 1 && fs > 12.5) { fs -= .5; box.style.setProperty('--fs', fs + 'px'); }
-  // Still too tall at the smallest readable size: drop secondary lines, last first.
+  box.style.setProperty('--fs', '18px');
   const drops = [...box.querySelectorAll('.drop')];
+  drops.forEach(d => { d.hidden = false; });
   while (box.scrollHeight > box.clientHeight + 1 && drops.length) drops.pop().hidden = true;
 }
-function fitAll() { document.querySelectorAll('.view:not([hidden]) .fit').forEach(fit); }
+function fitAll() {
+  document.querySelectorAll('.view:not([hidden]) .fit').forEach(fit);
+  document.querySelectorAll('.view:not([hidden])').forEach(v => { const t = v.querySelector('.rec.sh-tiles'); if (t) paginate(t, +($('#app').dataset.page || 0), t); else fitScreen(v); });
+}
 addEventListener('resize', () => requestAnimationFrame(fitAll));
+wireDecks();
 
 /* ---------------- voice: shared dictation for text boxes ---------------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -433,7 +458,7 @@ function buildDad() {
 function buildRecord() {
   mountRecord($('#rec'), {
     canon: () => canon, session: () => session, save, toast, fit, listen, me,
-    openAsk, addPhoto: () => { go('ask'); photoToChat(); },
+    openAsk, shareBrief: () => shareBrief(), addPhoto: () => { go('ask'); photoToChat(); },
     onTasksChanged: () => { store.set('canon', canon); if (!checkTouched) buildCheck(); },
   });
 }
@@ -495,7 +520,6 @@ async function shareBrief() {
   } catch (e) { if (e.name !== 'AbortError') toast('Could not copy on this browser'); }
 }
 
-$('#shareBtn').addEventListener('click', shareBrief);
 $('#gearBtn').addEventListener('click', () => settingsSheet());
 function settingsSheet() {
   const m = me(), listed = store.get('people', []).some(p => !p.patient && p.name === m.name);

@@ -79,7 +79,19 @@ function chat(msg, image, who) {
 export async function mockComplete({ system, user, onProgress = () => {}, onText = () => {}, web }) {
   const { msg, image, text: prompt } = latest(user);
   let out;
-  if (/"kind":/.test(system)) {
+  if (/"paras":/.test(system)) {
+    // "Think it through": connects the picture's items, in the rules' words.
+    await sleep(700);
+    out = {
+      paras: [
+        `Three things sit together this month. ${/Kimon himself/.test(system) ? 'Your' : 'His'} top number has come down since the cardiology letter, and the dizzy days are the days with the lowest readings.`,
+        'Tablets were ticked less often in the two weeks after the cholesterol tablet changed. That is worth naming at the next visit.',
+      ],
+      ask: 'My readings are lower on the days I feel dizzy. Is that something you want to look at, and when is my next check?',
+      urgency: 'routine',
+    };
+  }
+  else if (/"kind":/.test(system)) {
     await sleep(900);
     out = process.env.MOCK_PHOTO === 'ctca' ? CTCA_PHOTO : { kind: 'lab report', summary: 'A cholesterol blood test from 12 October. His LDL is 2.1, much lower than before.', results: PHOTO_ROWS, unreadable: '',
       meaning: 'Good news. Your LDL (the bad cholesterol) is 2.1, down from 4.0 in August. Your goal is under 1.8, so you are close but not there yet.', urgency: 'routine', askNext: 'My LDL is 2.1 and my goal is under 1.8. What is the next step to get there?' };

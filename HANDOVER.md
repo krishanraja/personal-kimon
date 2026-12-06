@@ -1,5 +1,31 @@
 # HANDOVER: for the next AI taking over
 
+## 2026-12-05 update (the approved app shell, built into both apps; branch claude/calm-reskin-insight, awaiting Krish's reaction)
+
+Krish approved one screen system as mocks on 5 Dec (docs/design/2026-12-05-app-shell: SYSTEM.md, the mocks, APPROVAL.md), and it is now built into both apps. Read now-notes/2026-12-05-app-shell.md first. Where things live:
+- `public/shell.css`: the shell styles, `sh-` prefix, scoped to `body.sh`; `body.sh.k` is Kimon's larger sizes.
+- `public/js/shell.js`: `tile()`, `shell()` (used by /me), `paginate()` (fills page 1 while tiles fit whole; the rest go behind the segmented pager).
+- `public/js/frame.js`: the family app's bar (title, chip, back, primary action). Every family screen calls `setFrame({ el: root, ... })`; a view that is not showing leaves it alone.
+- `public/index.html`: the family app's shell markup. The dock uses `.sh-dk[data-go]`; the old `.nav` and `.nav-btn` are gone.
+- The older tile and deck CSS in app.css and me.css still loads. The spokes (Results, To do, Questions, History, Care plan, His log) still use their older card styles inside the shell; their title and back button sit in the shell bar.
+- `node scripts/visual.mjs` stays the gate: 0 problems at all 7 sizes before anything is shown. Its anatomy rules (prefixed `anatomy-`) enforce the shell on every screen; read docs/design/2026-12-05-app-shell/BUILD-NOTES.md before changing a screen.
+- Lists page only through the shell pager. Mark the list `data-deck` (fit.js draws the pages), or pass `pages: { n, page, go }` to Kimon's `frame()` when a screen pages itself. `pagerHtml()` in shell.js draws the buttons.
+
+## 2026-12-04 update (calm reskin and the picture, branch claude/calm-reskin-insight, awaiting Krish's yes)
+- No scroll anywhere but the chat thread: `public/js/fit.js` pages `[data-deck]`
+  containers (Back, Next, "3 to 5 of 12", swipe, arrow keys) and drops
+  `data-shed="1"`, then "2"... on short screens. Text never shrinks; the old
+  shrink-to-fit in `app.js` now only drops `.drop` lines.
+- `public/js/picture-model.js`: the ranked picture (pace against his own
+  target, tablets around a change, symptoms together, since the last cardiology
+  letter, what to ask next and what blocks it). Wording rules live in `BANNED`
+  and are tested; `itemWords` leaves out the quoted doctor question.
+- `api/think.js`: "Think it through". Drops any paragraph that breaks a rule;
+  urgency is the max of the model's and the rules'. Falls back to the picture.
+- `scripts/visual.mjs`: the render check (see the now-note). Run it after any
+  visual change; `--plant` proves it still catches each fault.
+- Tokens are sage (Corbel); no glass, gradients or blur. Tiles: `.tl`, `.jt`.
+
 ## 2026-12-04 update
 - Kimon said he saw no updates after the 17 Nov cardiologist letter was
   imported on 23 Nov. The letter was in his record, but none of his own

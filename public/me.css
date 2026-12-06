@@ -5,9 +5,9 @@
 :root {
   --j-ok: var(--routine); --j-wait: var(--urgent); --j-bad: var(--emergency);
   --j-dia: #5e8f88;
-  --j-tile-bp: #e8f4f2; --j-tile-pill: #eef0fb; --j-tile-fam: #fdf0ea;
-  --j-pill-ink: #4f5bd5; --j-fam-ink: #c2522d;
-  --j-em-soft: #fdecea; --j-wait-soft: #fdf3e3; --j-ok-soft: #e7f5ea; --j-fill: #e9e9ee;
+  --j-tile-bp: var(--t-sky); --j-tile-pill: var(--t-lemon); --j-tile-fam: var(--t-coral);
+  --j-pill-ink: #5d4f0f; --j-fam-ink: #7a4318;
+  --j-em-soft: #f8e1da; --j-wait-soft: var(--watch-soft); --j-ok-soft: var(--accent-soft); --j-fill: var(--well);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -109,7 +109,7 @@ button.j-row:active, a.j-row:active { background: var(--accent-soft); }
 .chev { color: var(--ink-3); }
 
 /* status chip: fixed size, content swaps */
-.j-chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 28px; width: 96px; padding: 0 6px; border-radius: 14px; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.j-chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 28px; min-width: 96px; padding: 0 6px; border-radius: 14px; font-size: 13px; font-weight: 650; white-space: nowrap; }
 .j-chip.ok { color: var(--j-ok); background: var(--j-ok-soft); }
 .j-chip.wait { color: var(--j-wait); background: var(--j-wait-soft); }
 .j-chip.bad { color: var(--j-bad); background: var(--j-em-soft); }
@@ -126,7 +126,7 @@ button.j-row:active, a.j-row:active { background: var(--accent-soft); }
 .j-esc { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 54px; padding: 0 12px; color: var(--accent); font-weight: 600; font-size: 16px; text-decoration: none; }
 
 /* tab bar */
-.j-nav { display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: var(--safe-b); background: color-mix(in srgb, var(--card) 90%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--line); }
+.j-nav { display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: var(--safe-b); background: var(--card); border-top: 1px solid var(--line); }
 .j-tab { display: grid; place-items: center; align-content: center; gap: 2px; height: 63px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
 .j-tab svg { width: 25px; height: 25px; }
 .j-tab[aria-current="page"] { color: var(--accent); }
@@ -161,8 +161,8 @@ button.j-row:active, a.j-row:active { background: var(--accent-soft); }
 .j-chart-h b { font-size: 17px; font-weight: 650; }
 .j-chart-h span { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
 .j-chart svg { display: block; width: 100%; height: calc(var(--chart) - 72px); margin-top: 6px; overflow: visible; }
-.j-chart svg text { font: 500 11px var(--sans); fill: var(--ink-2); }
-.j-legend { display: flex; gap: 14px; height: 20px; align-items: center; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.j-chart svg text { font: 500 12px var(--sans); fill: var(--ink-2); }
+.j-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; min-height: 20px; align-items: center; font-size: 13px; color: var(--ink-2); }
 .j-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
 .j-legend i.avg { width: 14px; height: 0; border-radius: 0; border-top: 2px dashed var(--ink-3); }
 .j-empty-chart { height: calc(var(--chart) - 72px); margin-top: 6px; border: 2px dashed var(--line); border-radius: 14px; display: grid; place-items: center; color: var(--ink-2); font-size: 15px; text-align: center; padding: 0 16px; }
@@ -246,12 +246,20 @@ button.j-row:active, a.j-row:active { background: var(--accent-soft); }
 .j-day .dn { font-size: min(calc(15px + var(--u) * .01), 18px); }
 .j-day .v { font-size: min(calc(15px + var(--u) * .006), 17px); }
 
-/* Zoomed in or very large text: the no-scroll frame no longer fits, so let
-   the page scroll rather than cut anything off. */
-@media (max-height: 480px), (max-width: 330px) {
-  html, body.me { overflow: auto; height: auto; }
-  .j-app { height: auto; min-height: 100dvh; grid-template-rows: auto auto auto; }
-  .j-main { overflow: visible; }
+/* A phone on its side: the tabs become a rail on the left and Today's tiles
+   sit in one row. Still no scroll; decks page and parts shed. */
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .j-app { max-width: 980px; grid-template-columns: 100px minmax(0, 1fr); grid-template-rows: calc(52px + var(--safe-t)) minmax(0, 1fr); }
+  .j-top { grid-column: 2; grid-row: 1; }
+  .j-main { grid-column: 2; grid-row: 2; }
+  .j-nav { grid-column: 1; grid-row: 1 / 3; grid-template-columns: 1fr; grid-auto-rows: 1fr; border-top: 0; border-right: 1px solid var(--line); padding: var(--safe-t) 0 var(--safe-b); }
+  .j-tab { height: auto; }
+  .jt-grid { grid-template-columns: 1.4fr 1fr 1fr; }
+  .jt-grid .jt.wide { grid-column: auto; }
+  .j-title h1 { font-size: 22px; line-height: 26px; }
+  .jt { padding: 12px 16px; gap: 4px; }
+  .jt-fig { font-size: 32px; }
+  .j-main { padding-bottom: 8px; }
 }
 
 /* Keyboard open: the tabs step aside so the one action stays visible right
@@ -327,12 +335,12 @@ body.kb .j-act { position: fixed; z-index: 5; left: max(16px, calc(50% - 244px))
   .wn-scrim, .wn-sheet, .wn-card { transition: none; }
 }
 .wn .j-ic { width: 44px; height: 44px; border-radius: 12px; }
-.wn-sheet { background: radial-gradient(120% 60% at 50% 0%, var(--accent-soft), var(--card) 62%); }
+.wn-sheet { background: var(--card); }
 .wn-card { background: color-mix(in srgb, var(--bg) 80%, var(--card)); }
 .j-facts div { padding: 7px 0; }
 
 /* Photo of a result: Leffy's read, the saved screen */
-.j-lcard { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 12px 14px; align-items: start; background: linear-gradient(160deg, var(--accent-soft), var(--card) 70%); }
+.j-lcard { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 12px 14px; align-items: start; background: var(--accent-soft); }
 .j-leffy { width: 48px; height: 48px; display: block; }
 .j-leffy svg { width: 48px; height: 48px; border-radius: 50%; display: block; }
 .j-lcard b { display: block; font-size: 16px; line-height: 21px; font-weight: 650; }
@@ -387,13 +395,13 @@ button.j-card.j-row { width: 100%; }
 .j-title .j-stale[disabled] { opacity: .7; }
 
 /* New in your record: Today's card, in the week strip's slot until opened. */
-.j-newdoc { height: var(--week); display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; background: linear-gradient(160deg, var(--accent-soft), var(--card) 70%); }
+.j-newdoc { min-height: var(--week); flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: center; background: var(--accent-soft); }
 .j-newdoc-go { display: grid; grid-template-columns: 48px minmax(0, 1fr) 16px; align-items: center; column-gap: 12px; height: 100%; padding: 0 4px 0 14px; text-align: left; color: var(--ink); }
 .j-newdoc-go .eyebrow { display: block; font-size: 13px; line-height: 16px; font-weight: 650; color: var(--accent); }
 .j-newdoc-go .j-tx b, .j-newdoc-go .j-tx small { white-space: normal; overflow: visible; }
 .j-newdoc-go b { display: block; line-height: 1.25; }
 .j-newdoc-go small { display: block; font-size: 15px; line-height: 20px; color: var(--ink-2); }
-.j-newdoc-x { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); border-radius: 22px; align-self: start; margin-top: 6px; }
+.j-newdoc-x { width: 48px; height: 48px; display: grid; place-items: center; color: var(--ink-2); border-radius: 22px; align-self: start; margin-top: 6px; }
 
 /* The report itself, word for word. */
 .j-docrows { padding: 4px 16px; }
@@ -401,3 +409,77 @@ button.j-card.j-row { width: 100%; }
 .j-docrow + .j-docrow { border-top: 1px solid var(--line); }
 .j-docrow b { display: block; font-size: 15px; line-height: 20px; font-weight: 650; }
 .j-docrow p { font-size: 16px; line-height: 22px; color: var(--ink); margin-top: 2px; overflow-wrap: anywhere; }
+
+/* Today as tiles (Dec 2026): one big figure per tile, large type for him,
+   nothing cut off. The picture line sits on top; it drops first on a short
+   screen. */
+.jt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: none; }
+.jt { display: grid; gap: 6px; align-content: start; text-align: left; padding: 16px 18px; border-radius: var(--radius); color: var(--ink); min-width: 0; min-height: 56px; }
+.jt.bp { background: var(--t-sky); } .jt.tabl { background: var(--t-lemon); } .jt.fam { background: var(--t-coral); }
+.jt.wide { grid-column: 1 / -1; }
+.jt-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; font-weight: 650; color: color-mix(in srgb, var(--ink) 75%, transparent); flex-wrap: wrap; }
+.jt-h .j-chip { width: auto; padding: 0 10px; }
+.jt-row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 6px 10px; }
+.jt-fig { font: 700 40px/1.05 var(--serif); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.jt-fig.sm { font-size: 28px; }
+.jt-fig.dim { color: color-mix(in srgb, var(--ink) 60%, transparent); font-size: 30px; }
+.jt-vz { flex: none; }
+.jt-vz .vz-spark { width: 120px; height: 44px; }
+.jt-sub { font-size: 15px; line-height: 1.3; color: color-mix(in srgb, var(--ink) 75%, transparent); }
+.jt-msg { font-size: 18px; line-height: 1.3; font-weight: 600; }
+.jt-status { font-size: 15px; color: var(--ink-2); padding: 0 4px; flex: none; }
+.jt-status .stale { color: var(--j-wait); font-weight: 650; }
+.jt-pic { display: grid; gap: 6px; text-align: left; padding: 16px 18px; color: var(--ink); flex: none; }
+.jt-pic .jt-more { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--ink-2); }
+.jt-pic-h { font-size: 18px; line-height: 1.4; font-weight: 550; }
+.jt-pic.watch { background: var(--watch-soft); }
+.jt-pic.em { background: var(--emergency); color: #fff; text-decoration: none; }
+.jt-pic.em .jt-h, .jt-pic.em .jt-sub { color: rgba(255,255,255,.9); }
+.jt-pic.em .jt-pic-h { font-size: 28px; font-weight: 700; }
+.j-pics { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.j-pics .pic-h { font-size: 19px; }
+.jt-para { padding: 16px 18px; font-size: 18px; line-height: 1.45; flex: none; }
+.jt-para.ask { background: var(--accent-soft); display: grid; gap: 6px; font-weight: 600; }
+.j-main .deck-btn { min-height: 52px; min-width: 52px; font-size: 16px; }
+
+.j-tab[aria-current="page"] { color: var(--ink); }
+.j-tab[aria-current="page"] svg { background: var(--accent-soft); color: var(--accent); border-radius: 999px; width: 56px; height: 32px; padding: 4px 16px; box-sizing: border-box; }
+
+/* Nothing cut off (Krish, 4 Dec 2026): rows grow to fit their words, every
+   tap target is at least 48px, and lists page instead of truncating. */
+.j-app button, .j-app a.btn, .j-app a.j-row, .wn button { min-height: 48px; min-width: 48px; }
+.j-backbtn { width: 48px; height: 48px; }
+.j-row { height: auto; min-height: var(--row); padding-top: 8px; padding-bottom: 8px; }
+.j-row.short { height: auto; min-height: var(--row-s); }
+.j-tx b, .j-tx small, .j-title h1, .j-title .eyebrow, .j-page-h span { white-space: normal; overflow: visible; text-overflow: clip; }
+.j-tx b.num { white-space: nowrap; }
+.wn-cards { overflow: hidden; display: flex; flex-direction: column; }
+.wn-sheet { overflow: hidden; display: flex; flex-direction: column; }
+.wn-sheet > * { flex: none; }
+.wn-sheet > .wn-cards { flex: 0 1 auto; min-height: 0; }
+.wn-card { flex: none; }
+
+.j-rows { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.j-rows > .deck-pager { margin-top: auto; padding: 6px 10px; }
+.j-rows > .j-row { flex: none; }
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .j-keys { grid-template-columns: repeat(6, 1fr); }
+  .j-fields { height: 84px; }
+}
+/* A narrow phone: row icons step aside so the words keep one line. */
+@media (max-width: 359px) {
+  .j-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .j-row > .j-ic { display: none; }
+  .j-row + .j-row::before { left: 16px; }
+}
+.j-chip { min-width: 84px; }
+.j-nums { height: auto; min-height: var(--row); padding-top: 8px; padding-bottom: 8px; }
+.j-nums small { white-space: normal; overflow: visible; }
+.j-meds .j-row { height: auto; min-height: var(--mrow); }
+.j-meds .j-tx b, .j-meds .j-row .j-tx b { display: block; -webkit-line-clamp: none; }
+@media (max-width: 359px) { .j-meds .j-row { grid-template-columns: minmax(0, 1fr) 16px; } }
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .j-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .j-grid .j-opt { min-height: 52px; }
+  .j-grid .j-opt.wide { grid-column: span 2; }
+}

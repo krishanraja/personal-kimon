@@ -13,6 +13,7 @@ import { mountChat, refreshChat, sendToChat, checkPending, stopSpeaking, photoTo
 import { person, matchPerson, CALL_OPTIONS } from '/js/people.js';
 import { doctorSummary, summaryLines, nextQuestions, appointment, apptLine } from '/js/for-doctor.js';
 import { setFrame } from '/js/frame.js';
+import { keepFresh, calm } from '/js/fresh.js';
 import { ICONS, paginate, pagerHtml, wirePager } from '/js/shell.js';
 
 /* ---------------- tiny helpers ---------------- */
@@ -298,6 +299,10 @@ function fitAll() {
   document.querySelectorAll('.view:not([hidden])').forEach(v => { const t = v.querySelector('.rec.sh-tiles'); if (t) paginate(t, +($('#app').dataset.page || 0), t); else fitScreen(v); });
 }
 addEventListener('resize', () => requestAnimationFrame(fitAll));
+// Reload onto a newer live version only on His record or Monitor at their
+// home tiles, with nothing typed and no sheet open: never mid check-in,
+// mid chat or mid form.
+keepFresh({ safe: () => !!document.querySelector('.view:not([hidden]) .rec.sh-tiles') && calm() && !$('#login:not([hidden])') });
 wireDecks();
 
 /* ---------------- voice: shared dictation for text boxes ---------------- */

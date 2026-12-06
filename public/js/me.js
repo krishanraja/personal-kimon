@@ -4,6 +4,7 @@
 // thing of him: one primary button, just above the tabs.
 import { canRecord, startRecording, transcribeBlob, fmtTime } from './recorder.js';
 import { pickPhoto, shrink, readPdf, isPdf } from './photo.js';
+import { keepFresh, calm } from './fresh.js';
 import { fmtDate, bpSeries, bpInsight, daysUntil, monthLine, changeWords } from './metrics.js';
 import { triage } from './triage.js';
 import { removalNote, liveNotes, REMOVABLE, loadFailure, staleCopy, APP_TAGS } from './kimon-model.js';
@@ -1447,6 +1448,10 @@ if (window.visualViewport) {
     }, 120);
   });
 }
+
+// Reload onto a newer live version only on a main tab (Today, Health,
+// Medicines) with nothing typed and no sheet open: never mid-entry.
+keepFresh({ safe: () => app.dataset.tabroot === '1' && calm() });
 
 /* ---------- boot ---------- */
 (async () => {

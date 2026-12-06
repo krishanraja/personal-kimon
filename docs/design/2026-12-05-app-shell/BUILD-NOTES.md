@@ -21,3 +21,13 @@ The render check (`node scripts/visual.mjs`) enforces the anatomy on every scree
 - the title, back, action, navigation and pager in the same place on every screen of an app at each size.
 
 Ruling (Krish, 2026-12-05): "Approved". All eight decisions above stand as part of the system.
+
+## Later decisions (7 Dec 2026)
+
+9. **Bottom bar labels** are 13.6px in both apps (Krish: "too large by 20%"); the desktop sidebar is unchanged.
+10. **Larger text.** At Android's larger font sizes:
+    - words wrap instead of running out (figures, pills, actions);
+    - Ask Dad's answers stack, and its question text is smaller below 360px;
+    - below 300px the title may take two lines from a fixed top, and the nav labels are 12px;
+    - sideways phones show the pager under the bar, as upright phones do.
+11. **Health.** For my doctor holds the picture, the numbers and the questions in one deck. Think it through is a soft pill in its own row under the picture. Add a document is the third Health row.

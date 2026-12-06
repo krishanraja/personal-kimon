@@ -22,15 +22,27 @@ const arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ?
 const PLANT = process.argv.includes('--plant');
 const SHOTS = arg('--shots');
 const ONLY = arg('--only');
-export const SIZES = (arg('--sizes') || '320x640,390x844,412x915,844x390,1280x800,1440x900,1920x1080').split(',').map(s => s.split('x').map(Number));
+// 300x649 and 260x563: a 390x844 phone with Android's font size (Chrome's
+// page zoom) at 130% and 150%. The page lays out as if the screen were that
+// much narrower (Krish, 7 Dec 2026: larger text settings were never tested).
+export const SIZES = (arg('--sizes') || '320x640,390x844,412x915,844x390,1280x800,1440x900,1920x1080,300x649,260x563').split(',').map(s => s.split('x').map(Number));
+// --text 1.3: older Android browsers scale only the text. Every element's
+// font size and line height are raised by this factor before the check.
+const TEXT = +(arg('--text') || 1);
 
 /* ---------- the states ---------- */
 // A target on a later page: try each page of the shell's pager, then turn
 // any older deck with Next, until it shows.
 const tap = async (p, sel) => {
   const seen = () => p.locator(sel).first().isVisible().catch(() => false);
-  const pages = await p.locator('.sh-pager button').count().catch(() => 0);
-  for (let i = 0; i < pages && !(await seen()); i++) { await p.locator('.sh-pager button').nth(i).click(); await p.waitForTimeout(200); }
+  // Step through the shell pager one page at a time (it may show a window of numbers).
+  for (let i = 0; i < 20 && !(await seen()); i++) {
+    const cur = await p.locator('.sh-pager .sh-on').first().getAttribute('data-pg').catch(() => null);
+    if (cur === null) break;
+    const next = p.locator(`.sh-pager [data-pg="${+cur + 1}"]:not([disabled])`).first();
+    if (!(await next.isVisible().catch(() => false))) break;
+    await next.click(); await p.waitForTimeout(200);
+  }
   for (let i = 0; i < 6 && !(await seen()); i++) {
     const next = p.locator('[data-deck-next]:not([disabled])').first();
     if (!(await next.isVisible().catch(() => false))) break;
@@ -45,8 +57,8 @@ export const STATES = [
   { app: 'me', scenario: 'empty', name: 'me-today-empty', section: 'today', go: async () => {} },
   { app: 'me', scenario: 'emergency', name: 'me-today-emergency', section: 'today', go: async () => {} },
   { app: 'me', scenario: 'demo', name: 'me-whats-new', section: 'today', whatsNew: true, go: async () => {} },
-  { app: 'me', scenario: 'demo', name: 'me-picture', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-picture]')) },
-  { app: 'me', scenario: 'demo', name: 'me-think', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-picture]')).then(() => tap(p, '[data-think]')).then(() => p.waitForTimeout(1500)) },
+  { app: 'me', scenario: 'demo', name: 'me-picture', section: 'today', go: async p => tap(p, '[data-picture]') },
+  { app: 'me', scenario: 'demo', name: 'me-think', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-think]')).then(() => p.waitForTimeout(1500)) },
   { app: 'me', scenario: 'demo', name: 'me-bp-entry', section: 'today', go: async p => tap(p, '[data-readings]').then(() => tap(p, '[data-add],[data-primary]')) },
   { app: 'me', scenario: 'demo', name: 'me-readings', section: 'today', go: async p => tap(p, '[data-readings]') },
   { app: 'me', scenario: 'demo', name: 'me-health', section: 'health', go: async p => meTab(p, 'health') },
@@ -59,6 +71,7 @@ export const STATES = [
   { app: 'me', scenario: 'demo', name: 'me-talk', section: 'today', go: async p => tap(p, '[data-talk]') },
   { app: 'me', scenario: 'demo', name: 'me-doctor-numbers', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-nums]')) },
   { app: 'me', scenario: 'demo', name: 'me-question', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-q]')) },
+  { app: 'me', scenario: 'demo', name: 'me-adddoc', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-adddoc]')) },
   { app: 'me', scenario: 'demo', name: 'me-leffy', section: 'ask', chat: true, path: '/?full=1&leffy=1', go: async () => {} },
   // The family app
   { app: 'family', scenario: 'demo', name: 'fam-record', section: 'record', go: async () => {} },
@@ -91,7 +104,7 @@ function audit({ minTap }) {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   };
-  const allowedScroll = el => !!el.closest('.chat-thread, [data-scroll-ok]');
+  const allowedScroll = el => !!el.closest('.chat-thread, .thread, [data-scroll-ok]');
   const se = document.scrollingElement;
   if (se.scrollHeight > innerHeight + 1) add('page-scroll', null, `page is ${se.scrollHeight}px tall in ${innerHeight}px`);
   if (se.scrollWidth > innerWidth + 1) add('page-scroll', null, `page is ${se.scrollWidth}px wide in ${innerWidth}px`);
@@ -101,7 +114,9 @@ function audit({ minTap }) {
     const s = getComputedStyle(el);
     // Element scroll: a box that scrolls, or would.
     const oy = s.overflowY, ox = s.overflowX;
-    if (!allowedScroll(el) && ((/(auto|scroll)/.test(oy) && el.scrollHeight > el.clientHeight + 1) || (/(auto|scroll)/.test(ox) && el.scrollWidth > el.clientWidth + 1)))
+    // The chat thread may scroll up and down; nothing scrolls sideways.
+    // A box you type in may scroll its own text, as typing needs.
+    if (!el.matches('textarea, input') && ((!allowedScroll(el) && /(auto|scroll)/.test(oy) && el.scrollHeight > el.clientHeight + 1) || (/(auto|scroll)/.test(ox) && el.scrollWidth > el.clientWidth + 1)))
       add('element-scroll', el, `${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth}`);
     const ownText = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
     if (ownText && el.tagName !== 'TEXTAREA' && el.tagName !== 'INPUT') {
@@ -124,8 +139,24 @@ function audit({ minTap }) {
         }
       }
     }
+    // Text never runs past the edge of the box it sits in (any filled or
+    // rounded element), even where the box lets overflow show (Krish,
+    // 7 Dec 2026: text spilling past a card's edge went uncaught in another app).
+    {
+      const bg = s.backgroundColor.match(/rgba?\(([^)]+)\)/), a = bg ? (bg[1].split(',').map(Number)[3] ?? 1) : 0;
+      if ((a > 0.05 || parseFloat(s.borderTopLeftRadius) > 0) && el !== document.body && el !== document.documentElement && el.children.length < 400) {
+        const br = el.getBoundingClientRect();
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+          if (!t.textContent.trim() || !t.parentElement || !visible(t.parentElement) || allowedScroll(t.parentElement)) continue;
+          const rg = document.createRange(); rg.selectNodeContents(t);
+          const out = [...rg.getClientRects()].some(r => r.width > 0 && (r.right > br.right + 1 || r.left < br.left - 1 || r.bottom > br.bottom + 1 || r.top < br.top - 1));
+          if (out) { add('spill', t.parentElement, `text past the edge of ${typeof el.className === 'string' ? el.className.split(' ')[0] || el.tagName : el.tagName}: ${t.textContent.trim().slice(0, 30)}`); break; }
+        }
+      }
+    }
     // Nothing pokes out of its tile or card: visuals included.
-    if (el.matches('.tl, .pic, .jt, .j-card, .card, .tile, .sheet, .btn, .pillbtn, .deck-btn')) {
+    if (el.matches('.tl, .pic, .jt, .j-card, .card, .tile, .sheet, .btn, .pillbtn, .deck-btn, .sh-tile, .sh-panel, .sh-act, .sh-sbtn, .sh-dk, .sh-chip, .j-row, .qitem, .task, .ev, .mcard')) {
       const br = el.getBoundingClientRect();
       for (const k of el.querySelectorAll('*')) {
         if (!visible(k)) continue;
@@ -195,6 +226,12 @@ function anatomy({ section }) {
       const r = o.getBoundingClientRect();
       if (r.left < tr.right - 1 && r.right > tr.left + 1 && r.top < tr.bottom - 1 && r.bottom > tr.top + 1) add('bar-overlap', o, `overlaps the title "${titles[0].textContent.trim()}"`);
     }
+  }
+  // The pager and the action never cover each other.
+  const pgEl = [...document.querySelectorAll('.sh-pager')].find(visible);
+  if (pgEl && pgEl.children.length) for (const a of [...document.querySelectorAll('.sh-act, .sh-actrow > *')].filter(visible)) {
+    const r1 = pgEl.getBoundingClientRect(), r2 = a.getBoundingClientRect();
+    if (r2.left < r1.right - 1 && r2.right > r1.left + 1 && r2.top < r1.bottom - 1 && r2.bottom > r1.top + 1) add('bar-overlap', a, 'the action covers the pager');
   }
   // The section lit in the navigation.
   const lit = [...document.querySelectorAll('.sh-dk[aria-current]')].filter(visible);
@@ -307,6 +344,15 @@ async function main() {
         let ctx, p, errors;
         try { ({ ctx, p, errors } = await openState(browser, srv.base, st, size)); }
         catch (e) { failures.push({ state: st.name, size: size.join('x'), kind: 'state', detail: String(e.message).split('\n')[0] }); continue; }
+        if (TEXT !== 1) {
+          await p.evaluate(k => {
+            const els = [...document.querySelectorAll('body *')];
+            const was = els.map(e => { const c = getComputedStyle(e); return [parseFloat(c.fontSize), c.lineHeight]; });
+            els.forEach((e, i) => { e.style.fontSize = `${was[i][0] * k}px`; if (was[i][1].endsWith('px')) e.style.lineHeight = `${parseFloat(was[i][1]) * k}px`; });
+            dispatchEvent(new Event('resize'));
+          }, TEXT);
+          await p.waitForTimeout(500);
+        }
         const found = await p.evaluate(audit, { minTap: st.app === 'me' ? 48 : 44 });
         const an = await p.evaluate(anatomy, { section: st.section || null });
         found.push(...an.out);

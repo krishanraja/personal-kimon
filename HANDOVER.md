@@ -1,5 +1,9 @@
 # HANDOVER: for the next AI taking over
 
+## 2026-12-07 update
+
+Read now-notes/2026-12-07-health-and-larger-text.md. The render check now covers larger text (300x649, 260x563 and `--text 1.3`); keep all three green. The email forwarding address is the server setting `BESIDE_INBOX_ADDRESS`, never written in the repository.
+
 ## 2026-12-05 update (the approved app shell, built into both apps; merged to main 6 Dec, pull request #24, live)
 
 Krish approved one screen system as mocks on 5 Dec (docs/design/2026-12-05-app-shell: SYSTEM.md, the mocks, APPROVAL.md), and it is now built into both apps. Read now-notes/2026-12-05-app-shell.md first. Where things live:

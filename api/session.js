@@ -11,5 +11,8 @@ export default function handler(req, res) {
     sheetConfigured: Boolean(process.env.SHEET_API_SECRET),
     ai: aiProvider(req) || 'none',
     people: roster(),
+    // Where Kimon forwards emails (the n8n workflow "Beside: documents Kimon
+    // forwards"). A server setting, never in this public repository.
+    inboxAddress: role === 'kimon' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.BESIDE_INBOX_ADDRESS || '') ? process.env.BESIDE_INBOX_ADDRESS : '',
   });
 }

@@ -1,9 +1,10 @@
 // Take or choose a photo, then shrink it on the phone before upload: a 12 MP
 // photo becomes a sharp ~1800 px JPEG of a few hundred KB.
-export function pickPhoto({ camera = false } = {}) {
+export function pickPhoto({ camera = false, documents = false } = {}) {
   return new Promise(resolve => {
     const input = document.createElement('input');
-    input.type = 'file'; input.accept = 'image/*';
+    // documents: the phone offers its camera, photos and files (PDFs too).
+    input.type = 'file'; input.accept = documents ? 'image/*,application/pdf' : 'image/*';
     if (camera) input.setAttribute('capture', 'environment');
     input.style.display = 'none';
     let done = false;
@@ -53,3 +54,12 @@ export async function shrink(file, { max = 1800, quality = 0.85 } = {}) {
   src.close?.();
   return { data: full.split(',')[1], type: 'image/jpeg', thumb };
 }
+
+// A PDF goes up as it is (the server reads PDFs; lib/photo.js MAX_PDF_B64).
+export const MAX_PDF_BYTES = 3_100_000;
+export async function readPdf(file) {
+  if (file.size > MAX_PDF_BYTES) throw new Error('That document is too large. Send the pages as photos, or forward the email instead.');
+  const url = await toBase64(file);
+  return { data: url.slice(url.indexOf(',') + 1), type: 'application/pdf', thumb: null };
+}
+export const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));

@@ -40,6 +40,8 @@ if (process.env.MOCK_SHEET) {
     ],
     gaps: [{ id: 'G1', gap: 'Example knowledge gap', whatAnswersIt: 'A test', stepToClose: 'Ask GP', status: 'open', updated: '' }],
   };
+  // An invented forwarding address for the demo (the real one is a server setting).
+  if (process.env.MOCK_DEMO && !process.env.BESIDE_INBOX_ADDRESS) process.env.BESIDE_INBOX_ADDRESS = 'kimon.inbox@example.com';
   // MOCK_CANON_FILE: render a saved canon (keep real data outside the repo).
   const fileSeed = process.env.MOCK_CANON_FILE ? JSON.parse(fs.readFileSync(process.env.MOCK_CANON_FILE, 'utf8'))
     // MOCK_DEMO=demo|empty|watching|emergency: an invented, lived-in record (scripts/fixtures/demo.mjs).

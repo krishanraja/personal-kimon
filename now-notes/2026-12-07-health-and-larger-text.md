@@ -22,3 +22,9 @@ Next:
 - The first forwarded email is the live check of the forwarding path.
 
 North Star check (2026-12-07): holds. Kimon can now add any letter or result in two taps, or by forwarding an email, which is the record growing without the family having to file it.
+
+Later on 7 Dec: Krish's phone in dark theme showed dark text on a dark card on For my doctor ("We should never have these text contrast glitches").
+- Cause: the older stylesheets still switched their cards to dark colours, while the approved shell keeps dark ink.
+- Fix: both pages declare the one light design (`data-theme="light"`, `color-scheme: only light`, a light browser bar).
+- Check: the render check gained a WCAG AA contrast rule (4.5:1, or 3:1 for large text, against the real background) and a `--dark` run.
+- Proof: before the fix, the dark run found the failures on that screen; after it, 0 problems across every screen.

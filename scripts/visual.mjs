@@ -29,6 +29,8 @@ export const SIZES = (arg('--sizes') || '320x640,390x844,412x915,844x390,1280x80
 // --text 1.3: older Android browsers scale only the text. Every element's
 // font size and line height are raised by this factor before the check.
 const TEXT = +(arg('--text') || 1);
+// --dark: the phone set to dark theme. The app keeps its one light design.
+const DARK = process.argv.includes('--dark');
 
 /* ---------- the states ---------- */
 // A target on a later page: try each page of the shell's pager, then turn
@@ -119,6 +121,23 @@ function audit({ minTap }) {
     if (!el.matches('textarea, input') && ((!allowedScroll(el) && /(auto|scroll)/.test(oy) && el.scrollHeight > el.clientHeight + 1) || (/(auto|scroll)/.test(ox) && el.scrollWidth > el.clientWidth + 1)))
       add('element-scroll', el, `${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth}`);
     const ownText = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    // Contrast (Krish, 7 Dec 2026: "We should never have these text contrast
+    // glitches"): every text meets WCAG AA against what is really behind it,
+    // 4.5:1, or 3:1 for large text (24px, or 18.66px bold). Disabled controls
+    // are exempt, as WCAG allows.
+    if (ownText && !el.closest('svg') && !el.closest(':disabled, [aria-disabled="true"]')) {
+      const rgba = v => { const m = String(v).match(/rgba?\(([^)]+)\)/); if (!m) return null; const a = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [a[0], a[1], a[2], a.length > 3 ? a[3] : 1]; };
+      const over = (top, under) => [0, 1, 2].map(i => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+      const layers = [];
+      for (let a = el; a; a = a.parentElement) { const c = rgba(getComputedStyle(a).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } }
+      let back = [255, 255, 255, 1];
+      for (let i = layers.length - 1; i >= 0; i--) back = over(layers[i], back);
+      const fg = over(rgba(s.color) || [0, 0, 0, 1], back);
+      const lum = c => { const [r, g, b] = c.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const L1 = lum(fg), L2 = lum(back), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+      const fs = parseFloat(s.fontSize), large = fs >= 24 || (fs >= 18.66 && +s.fontWeight >= 700);
+      if (ratio < (large ? 3 : 4.5) - 0.01) add('contrast', el, `${ratio.toFixed(2)}:1 (${s.color} on rgb(${back.slice(0, 3).map(Math.round).join(', ')})): ${el.textContent.trim().slice(0, 30)}`);
+    }
     if (ownText && el.tagName !== 'TEXTAREA' && el.tagName !== 'INPUT') {
       const fs = parseFloat(s.fontSize);
       if (fs < 12) add('tiny-text', el, `${fs}px: ${el.textContent.trim().slice(0, 40)}`);
@@ -275,7 +294,7 @@ async function startServer(scenario, port) {
 }
 
 async function openState(browser, base, st, [w, h]) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: DARK ? 'dark' : 'light' });
   const errors = [];
   const persona = st.app === 'me' ? 'kimon' : 'family';
   const r = await ctx.request.post(`${base}/api/login`, { data: { code: 'local', persona } });
@@ -311,6 +330,7 @@ const PLANTS = [
   ['em-dash', () => { const d = document.createElement('span'); d.style.cssText = 'position:fixed;top:0;left:0;font-size:16px;z-index:9'; d.textContent = 'a \u2014 b'; document.body.appendChild(d); }],
   ['spill', () => { const d = document.createElement('div'); d.className = 'tl'; d.style.cssText = 'position:fixed;top:100px;left:10px;width:80px;height:60px;z-index:9'; d.innerHTML = '<svg style="position:absolute;left:50px;width:80px;height:20px"></svg>'; document.body.appendChild(d); }],
   ['clipped-text', () => { const d = document.createElement('p'); d.style.cssText = 'position:fixed;top:200px;left:0;width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;z-index:9'; d.textContent = 'An ellipsis cuts this sentence off'; document.body.appendChild(d); }],
+  ['contrast', () => { const d = document.createElement('p'); d.style.cssText = 'position:fixed;top:0;left:0;font-size:16px;color:#1c2420;background:#18211c;z-index:9'; d.textContent = 'Dark text on a dark card'; document.body.appendChild(d); }],
   ['console-error', () => { console.error('planted console error'); }],
 ];
 

@@ -1,6 +1,6 @@
 # HANDOVER: for the next AI taking over
 
-## 2026-12-05 update (the approved app shell, built into both apps; branch claude/calm-reskin-insight, awaiting Krish's reaction)
+## 2026-12-05 update (the approved app shell, built into both apps; merged to main 6 Dec, pull request #24, live)
 
 Krish approved one screen system as mocks on 5 Dec (docs/design/2026-12-05-app-shell: SYSTEM.md, the mocks, APPROVAL.md), and it is now built into both apps. Read now-notes/2026-12-05-app-shell.md first. Where things live:
 - `public/shell.css`: the shell styles, `sh-` prefix, scoped to `body.sh`; `body.sh.k` is Kimon's larger sizes.

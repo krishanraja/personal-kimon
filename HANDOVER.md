@@ -2,7 +2,7 @@
 
 ## 2026-12-07 update
 
-Read now-notes/2026-12-07-health-and-larger-text.md. The render check now covers larger text (300x649, 260x563 and `--text 1.3`); keep all three green. The email forwarding address is the server setting `BESIDE_INBOX_ADDRESS`, never written in the repository.
+Read now-notes/2026-12-07-health-and-larger-text.md. The render check now covers larger text (300x649, 260x563 and `--text 1.3`), dark theme (`--dark`) and WCAG AA contrast; keep them all green. The app is one light design: never remove `data-theme="light"` or `color-scheme: only light`. The email forwarding address is the server setting `BESIDE_INBOX_ADDRESS`, never written in the repository.
 
 ## 2026-12-05 update (the approved app shell, built into both apps; merged to main 6 Dec, pull request #24, live)
 

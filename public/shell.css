@@ -339,3 +339,9 @@ body.sh .cm,body.sh .cm .bubble{min-width:0;max-width:100%}
  #checkDeck .choice{min-height:44px}
 }
 .sh-actrow [data-primary],.sh-actrow .btn.primary,.sh-actrow .j-cta{flex:0 1 auto}
+
+/* One light design, whatever the phone's theme (Krish, 7 Dec 2026: "We
+   should never have these text contrast glitches"). html[data-theme=light]
+   switches off the older dark-mode tokens; "only light" opts out of the
+   browser's automatic darkening. */
+:root{color-scheme:only light}

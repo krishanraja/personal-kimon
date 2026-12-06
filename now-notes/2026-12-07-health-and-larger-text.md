@@ -28,3 +28,12 @@ Later on 7 Dec: Krish's phone in dark theme showed dark text on a dark card on F
 - Fix: both pages declare the one light design (`data-theme="light"`, `color-scheme: only light`, a light browser bar).
 - Check: the render check gained a WCAG AA contrast rule (4.5:1, or 3:1 for large text, against the real background) and a `--dark` run.
 - Proof: before the fix, the dark run found the failures on that screen; after it, 0 problems across every screen.
+
+Later on 7 Dec: Krish asked "is there any way to force refresh on the users end?"
+- Opening the app already loads the latest version: there is no service worker, and every file is served with must-revalidate.
+- The gap was an app already open: a phone brings it back from memory without loading it again.
+- Fix: `api/version.js` reports the live commit. `public/js/fresh.js` compares it with the loaded version when the app comes back to the foreground and every 5 minutes. When a newer version is live it reloads at a safe moment only:
+  - Kimon's app: on a main tab, nothing typed, no sheet.
+  - Family app: on His record or Monitor home.
+  - Never mid check-in, chat or form.
+- Proof: `node scripts/fresh-check.mjs`, 6 of 6.

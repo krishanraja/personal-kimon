@@ -278,3 +278,64 @@ body.as-kimon #msg{min-height:48px}
 body.as-kimon #gearBtn{display:none}
 body.as-kimon #shChip{display:none!important}
 body.as-kimon #app .sh-head{display:block}
+
+/* Krish, 6 Dec 2026: "the text size of the labels in the bottom nav bar are
+   too large by 20%". They rendered at 17px (a font:inherit rule beat the
+   --t-dock token), so 13.6px on the bottom bar and the sideways rail, in both
+   apps. The desktop sidebar keeps its size. */
+body.sh .sh-dock .sh-dk{font-size:13.6px}
+@media (orientation:landscape) and (min-width:900px) and (min-height:521px){ body.sh .sh-dock .sh-dk{font-size:17px} }
+/* Add a document: plain panels, the forwarding address large and easy to copy. */
+.j-adddoc{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px 18px}
+.j-adddoc b{font-size:18px}
+.j-adddoc p{margin:0;font-size:17px;line-height:1.4;color:var(--muted)}
+.j-adddoc .j-addr{font-size:19px;font-weight:600;color:var(--ink);user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
+/* Sideways phones: the bar cannot hold the longest title, a five-button pager
+   and the longest action side by side, so the pager sits under the bar as on
+   upright phones. Desktop keeps it in the bar. */
+@media (orientation:landscape) and (min-width:600px) and (max-width:899px),(orientation:landscape) and (min-width:600px) and (max-height:520px){
+ .sh-bar .sh-pager{position:absolute!important;left:0!important;top:100%!important;transform:none!important;margin:0!important}
+ .sh-paged .sh-content{top:calc(var(--bar-h) + var(--pager-h))!important}
+}
+/* Sideways, the results card keeps its actions beside the reading. */
+@media (orientation:landscape) and (min-width:600px){ .sh-stage .rec:not(.sh-tiles) > .card.mcard{flex-direction:row} }
+@media (orientation:landscape) and (min-width:600px){
+ .sh-stage .mcard > .mfoot{flex:none;width:200px;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:8px;border-top:0;border-left:1px solid var(--line);padding:0 0 0 14px}
+ .sh-stage .mcard > .mfoot .pill{width:100%}
+ .sh-stage .mcard > .mfoot .meta{order:3;flex:none;width:100%}
+}
+
+/* ---------- Larger text (Krish, 7 Dec 2026). Android's font size setting
+   zooms the page: at 130% a 390px phone lays out at 300px, at 150% at 260px.
+   Nothing may then spill or cut: words wrap, rows stack, lists page. ---------- */
+.sh-fig{white-space:normal;overflow-wrap:anywhere}
+.sh-sbtn{white-space:normal;height:auto;min-height:var(--tap);padding:8px 16px;text-align:center;line-height:1.2}
+.sh-actrow > *{min-width:0;white-space:normal!important;text-align:center;line-height:1.15}
+.sh-actrow .j-esc{flex:0 1 auto}
+.sh-actrow [data-primary],.sh-actrow .btn.primary,.sh-actrow .j-cta{flex:1 1 auto}
+.thread{overflow-x:hidden}
+body.sh .cm,body.sh .cm .bubble{min-width:0;max-width:100%}
+.j-chart .j-legend{gap:2px 10px}
+@media (max-width:359px){
+ .choices{grid-template-columns:1fr!important}
+ .j-chart{height:auto;min-height:var(--chart)}
+}
+@media (max-width:299px){
+ body.sh .sh-dock .sh-dk{font-size:12px;letter-spacing:-.01em}
+ .sh-dk .sh-ic{width:48px}
+ /* The bar's text keeps its top line whatever wraps under it. */
+ .sh-bar{align-items:flex-start;padding-top:10px}
+ .sh-title{white-space:normal;font-size:20px;line-height:24px}
+ .sh-barr{margin-top:-4px}
+}
+@media (max-width:359px){
+ #checkDeck .card h3{font-size:22px;line-height:1.25}
+ #checkDeck .choice{min-height:48px}
+}
+.j-thinkrow{display:flex;gap:10px}
+@media (max-width:299px){
+ #checkDeck .card .step{display:none}
+ #checkDeck .card h3{font-size:18px;line-height:1.2}
+ #checkDeck .choice{min-height:44px}
+}
+.sh-actrow [data-primary],.sh-actrow .btn.primary,.sh-actrow .j-cta{flex:0 1 auto}

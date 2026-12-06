@@ -3,7 +3,7 @@
 // Each screen asks one
 // thing of him: one primary button, just above the tabs.
 import { canRecord, startRecording, transcribeBlob, fmtTime } from './recorder.js';
-import { pickPhoto, shrink } from './photo.js';
+import { pickPhoto, shrink, readPdf, isPdf } from './photo.js';
 import { fmtDate, bpSeries, bpInsight, daysUntil, monthLine, changeWords } from './metrics.js';
 import { triage } from './triage.js';
 import { removalNote, liveNotes, REMOVABLE, loadFailure, staleCopy, APP_TAGS } from './kimon-model.js';
@@ -22,7 +22,7 @@ import { picture } from './picture-model.js';
 import { pictureCard, fetchThink } from './picture-view.js';
 import { spark, ring } from './viz.js';
 import { fitScreen, wireDecks } from './fit.js';
-import { shell, tile, pagerHtml, wirePager } from './shell.js';
+import { shell, tile, pagerHtml, wirePager, paginate } from './shell.js';
 import { wells, pairWells, inkSpark } from './viz.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -396,26 +396,22 @@ function picTile(pic) {
 }
 
 let picBack = () => todayScreen();
+let inboxAddress = ''; // where he forwards emails (api/session.js); '' when not set
+// Your picture and For my doctor are one screen (Krish, 7 Dec 2026): what his
+// record adds up to, then his numbers and the questions to ask.
 function pictureScreen(back = null) {
-  app.dataset.tabroot = '';
   if (back) picBack = back; else if (back === null && arguments.length === 0) picBack = () => todayScreen();
-  const pic = picture(canon || {}, new Date(), { whose: 'kimon' });
-  frame({
-    title: 'Your picture', back: () => picBack(),
-    body: `<div class="j-pics" data-deck>${pic.top.map(x => pictureCard(x, { big: true })).join('')}</div>`,
-    act: primary('Think it through', 'leffy', 'data-think'),
-  });
-  on('[data-think]', () => thinkScreen());
+  doctorScreen(picBack);
 }
 
 async function thinkScreen() {
   app.dataset.tabroot = '';
-  frame({ title: 'Think it through', back: () => pictureScreen(picBack), body: `<p class="j-note">Leffy is reading your picture as a whole.</p>` });
+  frame({ title: 'Think it through', back: () => doctorScreen(picBack), body: `<p class="j-note">Leffy is reading your picture as a whole.</p>` });
   let d;
   try { d = await fetchThink({ whose: 'kimon' }); }
-  catch (e) { frame({ title: 'Think it through', back: () => pictureScreen(picBack), body: `<p class="j-note">${esc(e.message)}</p>`, act: primary('Try again', 'q', 'data-again') }); on('[data-again]', () => thinkScreen()); return; }
+  catch (e) { frame({ title: 'Think it through', back: () => doctorScreen(picBack), body: `<p class="j-note">${esc(e.message)}</p>`, act: primary('Try again', 'q', 'data-again') }); on('[data-again]', () => thinkScreen()); return; }
   frame({
-    title: 'Think it through', back: () => pictureScreen(picBack),
+    title: 'Think it through', back: () => doctorScreen(picBack),
     body: `<div class="j-pics" data-deck>${d.paras.map(p => `<p class="j-card jt-para">${esc(p)}</p>`).join('')}${d.ask ? `<div class="j-card jt-para ask"><span class="jt-h">Ask next</span>${esc(d.ask)}</div>` : ''}</div>`,
     act: d.ask ? primary('Ask Leffy this', 'leffy', 'data-askit') : '',
   });
@@ -625,19 +621,17 @@ function healthScreen() {
         <div class="j-chart-h"><b>Blood pressure</b><span>${all.length ? `All ${all.length} readings` : 'Last 30 days'}${ic('chev', 's16')}</span></div>${chart}</section>
       <section class="j-card j-page j-rows" data-deck>
         <button class="j-row short" data-feel><span class="j-ic unsure">${ic('body', 's20')}</span><span class="j-tx"><b>How I'm feeling</b><small>${checkDue ? 'Check-in due · or note a symptom' : 'Check-in or a symptom'}</small></span>${ic('chev', 's16 chev')}</button>
-        ${canon && recordState() !== 'none' && picture(canon, new Date(), { whose: 'kimon' }).items.length ? `<button class="j-row short" data-picture><span class="j-ic bp">${ic('trend', 's20')}</span><span class="j-tx"><b>Your picture</b><small>What your record adds up to</small></span>${ic('chev', 's16 chev')}</button>` : ''}
-        <button class="j-row short" data-doctor><span class="j-ic bp">${ic('doctor', 's20')}</span><span class="j-tx"><b>For my doctor</b><small>${nq ? `${nq} question${nq === 1 ? '' : 's'} to ask, and your numbers` : 'Your numbers on one page'}</small></span>${ic('chev', 's16 chev')}</button>
+        <button class="j-row short" data-doctor><span class="j-ic bp">${ic('doctor', 's20')}</span><span class="j-tx"><b>For my doctor</b><small>${nq ? `What it adds up to, and ${nq} question${nq === 1 ? '' : 's'}` : 'What it adds up to, and your numbers'}</small></span>${ic('chev', 's16 chev')}</button>
+        <button class="j-row short" data-adddoc><span class="j-ic tabl">${ic('cam', 's20')}</span><span class="j-tx"><b>Add a document</b><small>A photo, screenshot, PDF or email</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row short" data-letters><span class="j-ic bp">${ic('doc', 's20')}</span><span class="j-tx"><b>Letters and results</b><small>${esc(docLine)}</small></span>${ic('chev', 's16 chev')}</button>
-        <button class="j-row short" data-photo><span class="j-ic tabl">${ic('cam', 's20')}</span><span class="j-tx"><b>Photo of a result</b><small>Test, scan, letter or monitor</small></span>${ic('chev', 's16 chev')}</button>
         <a class="j-row short" href="/?full=1"><span class="j-ic fam">${ic('record', 's20')}</span><span class="j-tx"><b>Full record and Leffy</b><small>Results, questions, chat</small></span>${ic('chev', 's16 chev')}</a>
       </section>`,
   });
   on('[data-readings]', () => readingsScreen(() => healthScreen()));
   $('[data-readings]')?.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); readingsScreen(() => healthScreen()); } });
   on('[data-doctor]', () => doctorScreen());
-  on('[data-picture]', () => pictureScreen(() => healthScreen()));
   on('[data-letters]', () => lettersScreen());
-  on('[data-photo]', () => photoResult());
+  on('[data-adddoc]', () => addDocScreen());
   on('[data-feel]', () => feelingScreen());
 }
 
@@ -669,9 +663,9 @@ function lettersScreen(page = 0) {
     eyebrow: docs.length ? `${docs.length} in your record` : 'Your record', title: 'Letters and results', tabId: 'health', back: () => healthScreen(),
     body: docs.length ? `<section class="j-card j-page" data-deck>${docs.map(row).join('')}</section>`
       : `<p class="j-note">${recordState() === 'none' ? 'Your record could not load right now.' : 'Letters and results you or your family add show here.'}</p>`,
-    act: primary('Photo of a result', 'cam', 'data-photo'),
+    act: primary('Add a document', 'cam', 'data-adddoc'),
   });
-  on('[data-photo]', () => photoResult());
+  on('[data-adddoc]', () => addDocScreen());
   onAll('[data-d]', b => docScreen(docs[+b.dataset.d], () => lettersScreen()));
 }
 
@@ -767,25 +761,34 @@ async function shareDoc(d) {
 /* ---------- For my doctor ---------- */
 // His own numbers, and the questions worth asking next, worked out from his
 // record (for-doctor.js). One page; questions page instead of scrolling.
-function doctorScreen() {
+function doctorScreen(back = () => healthScreen()) {
   app.dataset.tabroot = '';
+  picBack = back;
   const c = canon || {};
   const s = doctorSummary(c), qs = nextQuestions(c);
+  const pic = canon ? picture(c, new Date(), { whose: 'kimon' }) : { top: [], items: [] };
   const nums = [
     s.bp ? ['Blood pressure', `${s.bp.sys}/${s.bp.dia}`, `${s.bp.n} readings`] : null,
     s.tablets ? ['Tablets', `${s.tablets.yes} of ${s.tablets.of}`, 'days ticked'] : null,
   ].filter(Boolean);
-  // Every question in one deck; the shell's pager turns it (SYSTEM.md rule 4).
+  // One deck, in reading order: what it adds up to, your numbers, then the
+  // questions. The shell's pager turns it (SYSTEM.md rule 4).
+  const parts = [
+    ...pic.top.map(x => pictureCard(x, { big: true })),
+    // Think it through: a soft pill in its own row, under the picture.
+    pic.items.length ? '<div class="j-thinkrow"><button type="button" class="sh-sbtn" data-think>Think it through</button></div>' : '',
+    nums.length ? `<button class="j-card j-nums" data-nums aria-label="See everything your doctor gets">${nums.map(n => `<span><small>${esc(n[0])}</small><b class="num">${esc(n[1])}</b><small>${esc(n[2])}</small></span>`).join('')}${ic('chev', 's16 chev')}</button>` : '',
+    ...qs.map((q, i) => `<button class="j-card j-row short" data-q="${i}"><span class="j-ic unsure">${ic('q', 's20')}</span><span class="j-tx"><b>${esc(q.topic)}</b><small>${esc(q.ask)}</small></span>${ic('chev', 's16 chev')}</button>`),
+  ].filter(Boolean);
   frame({
-    eyebrow: 'From your own records', title: 'For my doctor', tabId: 'health', back: () => healthScreen(),
-    body: `${nums.length ? `<button class="j-card j-nums" data-nums aria-label="See everything your doctor gets">${nums.map(n => `<span><small>${esc(n[0])}</small><b class="num">${esc(n[1])}</b><small>${esc(n[2])}</small></span>`).join('')}${ic('chev', 's16 chev')}</button>` : ''}
-      ${qs.length ? `<div class="j-sec">Questions to ask</div><section class="j-card j-page" data-deck>${qs.map((q, i) => `<button class="j-row short" data-q="${i}"><span class="j-ic unsure">${ic('q', 's20')}</span><span class="j-tx"><b>${esc(q.topic)}</b><small>${esc(q.ask)}</small></span>${ic('chev', 's16 chev')}</button>`).join('')}</section>`
-      : '<p class="j-note">No open questions in your record right now.</p>'}`,
+    eyebrow: qs.length ? `${qs.length} question${qs.length === 1 ? '' : 's'} to ask` : 'From your own records', title: 'For my doctor', back,
+    body: parts.length ? `<div class="j-pics" data-deck>${parts.join('')}</div>` : '<p class="j-note">Your numbers and questions show here as your record grows.</p>',
     act: primary('Share with my doctor', 'send', 'data-share'),
   });
   on('[data-nums]', () => doctorNumbers());
   onAll('[data-q]', b => questionScreen(qs[+b.dataset.q]));
   on('[data-share]', () => shareDoctor());
+  on('[data-think]', () => thinkScreen());
 }
 function doctorNumbers() {
   const s = doctorSummary(canon || {});
@@ -802,7 +805,7 @@ function doctorNumbers() {
       : ['Appointment', apptLine(s.appt).replace(/\.$/, ''), ''],
   ].filter(Boolean);
   frame({
-    eyebrow: 'What your doctor gets', title: 'Your numbers', tabId: 'health', back: () => doctorScreen(),
+    eyebrow: 'What your doctor gets', title: 'Your numbers', back: () => doctorScreen(),
     body: `<section class="j-card j-facts">${rows.map(r => `<div><small>${esc(r[0])}</small><b>${esc(r[1])}</b>${r[2] ? `<small>${esc(r[2])}</small>` : ''}</div>`).join('')}</section>`,
     act: primary('Share with my doctor', 'send', 'data-share'),
   });
@@ -811,8 +814,8 @@ function doctorNumbers() {
 function questionScreen(q) {
   if (!q) return doctorScreen();
   frame({
-    title: q.topic, tabId: 'health', back: () => doctorScreen(),
-    body: `<p class="j-q">“${esc(q.ask)}”</p><section class="j-card j-why"><b>Why it matters</b><p>${esc(q.why)}</p></section>`,
+    title: q.topic, back: () => doctorScreen(),
+    body: `<div data-deck><p class="j-q">“${esc(q.ask)}”</p><section class="j-card j-why"><b>Why it matters</b><p>${esc(q.why)}</p></section></div>`,
     act: `${link('Not yet', 'data-later')}${primary('I asked this', 'check', 'data-asked')}`,
   });
   on('[data-later]', () => doctorScreen());
@@ -1233,11 +1236,31 @@ function postPhoto(body, onSent) {
 }
 const lf = () => `<span class="j-leffy" aria-hidden="true">${leffySvg()}</span>`;
 
-async function photoResult() {
-  const file = await pickPhoto({ camera: true });
+// Add a document (Krish, 7 Dec 2026): a photo of a result, a screenshot of
+// his health app, or a PDF, chosen on the phone; or an email he forwards to
+// his own address for Beside (read by api/inbox.js, checked by him before it
+// is saved).
+function addDocScreen() {
+  app.dataset.tabroot = '';
+  frame({
+    eyebrow: 'Photo, screenshot or PDF', title: 'Add a document', tabId: 'health', back: () => healthScreen(),
+    body: `<div data-deck><section class="j-card j-adddoc"><b>A result, a letter or your health app</b><p>Take a photo, or choose a screenshot or PDF on your phone. Leffy reads it, and you check it before it is saved.</p></section>
+      ${inboxAddress ? `<section class="j-card j-adddoc"><b>Got it by email?</b><p>Forward the email from your own address to:</p><p class="j-addr" data-addr>${esc(inboxAddress)}</p><button type="button" class="sh-sbtn" data-copy>Copy the address</button></section>` : ''}</div>`,
+    act: primary('Add a photo or file', 'cam', 'data-pick'),
+  });
+  on('[data-pick]', async () => { const f = await pickPhoto({ documents: true }); if (f) photoResult(f); });
+  on('[data-copy]', async () => {
+    try { await navigator.clipboard.writeText(inboxAddress); toast('Copied. Paste it into the To line.'); }
+    catch { const r = document.createRange(); r.selectNodeContents($('[data-addr]')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast('Selected. Tap Copy.'); }
+  });
+}
+
+async function photoResult(given = null) {
+  const file = given || await pickPhoto({ camera: true });
   if (!file) return;
+  const pdf = isPdf(file);
   let img;
-  const STEPS = ['Sending your photo', 'Reading the page', 'Checking your record'];
+  const STEPS = [pdf ? 'Sending your document' : 'Sending your photo', 'Reading the page', 'Checking your record'];
   const reading = () => frame({
     title: 'Reading', tabId: 'health', back: () => healthScreen(),
     body: `<section class="j-card j-reading">${img?.thumb ? `<img src="${img.thumb}" alt="Your photo">` : '<div class="j-reading-ph"></div>'}<div class="j-scan" aria-hidden="true"></div></section>
@@ -1246,7 +1269,7 @@ async function photoResult() {
   const mark = n => app.querySelectorAll('[data-st]').forEach(el => { const i = +el.dataset.st; el.classList.toggle('done', i < n); el.classList.toggle('now', i === n); });
   let out;
   try {
-    img = await shrink(file);
+    img = pdf ? await readPdf(file) : await shrink(file);
     reading(); mark(0);
     const r = await postPhoto(JSON.stringify({ image: { data: img.data, type: img.type } }), f => {
       const pc = $('[data-pc="0"]'); if (pc) pc.textContent = f < 1 ? `${Math.round(f * 100)}%` : '';
@@ -1410,6 +1433,21 @@ if (window.visualViewport) {
   vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV); onVV();
 }
 
+// When the screen changes size (he turns the phone, or his text size
+// changes), the screen on show fits itself again: tiles re-page, decks re-page.
+{
+  let t = 0;
+  addEventListener('resize', () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      document.querySelectorAll('.wn-sheet').forEach(fitScreen);
+      const c = $('.sh-content'); if (!c) return;
+      if (c.classList.contains('sh-free')) fitScreen(c);
+      else paginate(app, +($('.sh-app')?.dataset.page || 0));
+    }, 120);
+  });
+}
+
 /* ---------- boot ---------- */
 (async () => {
   try {
@@ -1417,6 +1455,7 @@ if (window.visualViewport) {
     if (r.status === 401) return toLogin();
     const s = await r.json().catch(() => ({}));
     document.body.classList.toggle('preview', s.role !== 'kimon');
+    inboxAddress = s.inboxAddress || '';
   } catch { if (!canon) return toLogin(); }
   const start = new URLSearchParams(location.search).get('tab');
   const first = { health: healthScreen, meds: medsScreen }[start] || todayScreen;
@@ -1432,7 +1471,7 @@ if (window.visualViewport) {
     showWhatsNew({
       storage: ls, icon: id => ic(id, 's20'),
       hasHistory: readings().length > 0 || (canon?.notes || []).some(n => n.by === 'Kimon'),
-      onAction: a => { if (a === 'doctor') doctorScreen(); if (a === 'photo') healthScreen(); if (a === 'letters') lettersScreen(); if (a === 'picture') pictureScreen(() => todayScreen()); },
+      onAction: a => { if (a === 'doctor') doctorScreen(); if (a === 'photo') addDocScreen(); if (a === 'letters') lettersScreen(); if (a === 'picture') pictureScreen(() => todayScreen()); },
     });
   }
 })();

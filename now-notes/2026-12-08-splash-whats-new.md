@@ -1,6 +1,10 @@
 # 2026-12-08: A loading screen in both apps, and What's New once per person
 
-Status: on branch `ccr-dbf94eea-cp6xcp`, not on main yet. It goes live when Krish says yes to the merge.
+Status: merged to main and live on 8 Dec at Krish's "merge all to main" (fast-forward to 45b8e03).
+- `/api/version` on the live site reports 45b8e03.
+- Both pages serve the loading screen. Logged out, `/` and `/me` open on it and then clear to the login card, with no page errors.
+- Open apps move onto it by themselves at a safe moment.
+- This status line rides with the next change.
 
 Why: Krish asked for a proper loading screen that stays until all the data has loaded, with What's New coming up after it, and for What's New to show once per person. Before this change:
 - Both apps drew straight away from the copy saved on the phone, then redrew when the record came in. With no copy, Kimon's app showed a heart with no words and the family page showed its empty "nothing yet" views.

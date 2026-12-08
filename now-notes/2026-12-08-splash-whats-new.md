@@ -56,7 +56,7 @@ Checks:
   - on a slow connection with a copy, the screen gives way at about 8.5 seconds and Today is drawn from the copy;
   - an old phone that has seen everything shows nothing and gives his record its list, and a new phone afterwards shows no old items.
   - There were no page errors in any run.
-- `node scripts/visual.mjs`: the new states (`me-splash`, `fam-splash`, `me-whats-new`) passed at all nine sizes before the last change. The full run (nine sizes, `--dark`, `--text 1.3`) was still going at this commit; its result follows in the next one.
+- `node scripts/visual.mjs`: 39 of 39 states conform (two new), with 0 problems in 351 renders (nine sizes), 78 with `--dark` and 39 with `--text 1.3`. On the way, it caught the 74px scroll from the swallowed `.beat` rule and the faint label on the family page.
 - 2x screenshots of the loading screen and of What's New after it, sent to Krish.
 
 Risk:

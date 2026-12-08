@@ -23,7 +23,7 @@ Cost: about 2 to 6 searches per question at $10 per 1,000, plus longer answers. 
 Checks:
 - `npm test`: 199 of 199, including 10 new tests in `test/leffy-web.test.js` (tool fallback, source labels, link filtering, the date, the full answer's escaping).
 - `node scripts/simulate.mjs`: 33 of 33.
-- `node scripts/visual.mjs`: three new states (the reply, the full answer, and Kimon's own chat) at all nine sizes. They first failed on small source links, a small Full answer button, faint site labels and a wrong corner radius, and the timestamp above a reply was also faint. All fixed, 0 problems. The full run on every screen, `--dark` and `--text 1.3`: running at the time of the first commit.
+- `node scripts/visual.mjs`: three new states (the reply, the full answer, and Kimon's own chat) at all nine sizes. They first failed on small source links, a small Full answer button, faint site labels and a wrong corner radius, and the timestamp above a reply was also faint. All fixed, 0 problems. The full run afterwards: 37 of 37 states conform, 0 problems in 333 renders (nine sizes), 74 with `--dark` and 37 with `--text 1.3`.
 - The chat driven end to end with the stand-in model: the progress line reads "Searching the web (1)", "Found 5 pages", "Searching the web (2)"; Sources shows a count; the source link is 48px tall and opens in a new tab; a thank-you does not search.
 - Not tested: the real model. There is no model key in this session, and a paid call needs Krish's yes. The first real question after it goes live is the check: look for "Searching the web (2)" and a Sources count above 0.
 

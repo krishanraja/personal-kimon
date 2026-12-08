@@ -1,6 +1,6 @@
 # 2026-12-08: Leffy searches the open web, says what else is worth knowing, and gives a full answer
 
-Status: on the session branch `ccr-dbf94eea-cp6xcp`, not merged, not live. Merging is publication and waits for Krish's yes.
+Status: merged to main and live on 8 Dec at Krish's yes (fast-forward to cf237fa; Vercel deploy succeeded; `/api/version` on the live site reports cf237fa). Open apps move onto it by themselves at a safe moment. This status line rides with the next change.
 
 Why: a user said ChatGPT felt more comprehensive than Leffy. The code showed four reasons:
 - Search was limited to a short list of health sites, so anything else (a Melbourne program, a recent trial, a cost) could not be found.
@@ -29,7 +29,7 @@ Checks:
 - Not tested: the real model. There is no model key in this session, and a paid call needs Krish's yes. The first real question after it goes live is the check: look for "Searching the web (2)" and a Sources count above 0.
 
 Next:
-- Krish says yes to merge, then asks Leffy one real question on the live app and checks the sources.
+- Ask Leffy one real question on the live app and check the sources: look for "Searching the web (2)" and a Sources count above 0.
 - If the gateway refuses the newer search tools, the log line shows `tools=web-0209` or `web-basic`; the answer still works.
 
 North Star check (2026-12-08): holds. Kimon's questions to Leffy are saved as his own notes, so a Leffy that answers fully is a reason to come back to Beside rather than another app. Not measured this session: the number needs the sheet secret, which this session does not have.

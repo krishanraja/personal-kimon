@@ -1,6 +1,9 @@
 // "What's new": a one-time sheet the next time Kimon opens his app after a
-// change he would notice. Each item has its own id; once he closes the sheet
-// those ids are never shown again on this phone. Invisible fixes add nothing.
+// change he would notice. Each item has its own id. Once per person, not per
+// phone (Krish, 8 Dec 2026): an item counts as seen the moment it shows, and
+// the ids he has seen are kept in his record (Profile key SEEN_KEY), so a
+// second phone, the home-screen app, a reload or closing the app mid-sheet
+// never brings it back. Invisible fixes add nothing.
 // Rule for every future change he would notice: add one item with a new id.
 import { createLeffy } from './leffy.js';
 import { fitScreen } from './fit.js';
@@ -27,7 +30,13 @@ export const WHATS_NEW = [
 ];
 
 const KEY = 'kimon.me.seenNew';
+// App bookkeeping, not part of his record: keys starting "app_" are left out
+// of Leffy's context, the North Star count and "last added" (kimon-model.js).
+export const SEEN_KEY = 'app_whats_new_seen';
 let shownThisSession = false;
+
+// The ids in his record: a space-separated list.
+export const seenOnServer = value => String(value || '').split(/[\s,]+/).filter(Boolean);
 
 function seen(storage) {
   try { return new Set(JSON.parse(storage.getItem(KEY) || '[]')); } catch { return new Set(); }
@@ -36,21 +45,42 @@ function markSeen(storage, ids) {
   try { storage.setItem(KEY, JSON.stringify([...new Set([...seen(storage), ...ids])])); } catch { /* blocked: once per session instead */ }
 }
 
-// What to show: unseen items, and only on a phone that has used the app
-// before (a first-time user needs no "what's new").
-export function unseen(storage, { hasHistory = true } = {}) {
+// What to show: items seen neither on this phone nor in his record, and only
+// for someone who has used the app before (a first-time user needs no
+// "what's new").
+export function unseen(storage, { hasHistory = true, server = [] } = {}) {
   if (shownThisSession) return [];
-  const s = seen(storage);
+  const s = new Set([...seen(storage), ...server]);
   const items = WHATS_NEW.filter(x => !s.has(x.id));
   if (items.length && !hasHistory) { markSeen(storage, items.map(x => x.id)); return []; }
   return items;
 }
 
+// What his record should hold once `shown` has been seen: every current item
+// seen anywhere, in list order (retired ids drop out).
+export function seenValue(storage, server = [], shown = []) {
+  const s = new Set([...seen(storage), ...server, ...shown]);
+  return WHATS_NEW.map(x => x.id).filter(id => s.has(id)).join(' ');
+}
+
+// What this phone has seen that his record does not hold yet (the phones he
+// used before Dec 2026 kept it only on the phone): the list to save, or ''.
+export function missingFromRecord(storage, server = []) {
+  const have = new Set(server);
+  const local = seen(storage);
+  return WHATS_NEW.some(x => local.has(x.id) && !have.has(x.id)) ? seenValue(storage, server) : '';
+}
+
 // icon(id) returns the app's own SVG icon. onAction(action) runs "Show me".
-export function showWhatsNew({ storage, icon, onAction, hasHistory = true }) {
-  const items = unseen(storage, { hasHistory });
+// server: the ids his record holds. onShown(value) saves the new list there.
+export function showWhatsNew({ storage, icon, onAction, hasHistory = true, server = [], onShown }) {
+  const items = unseen(storage, { hasHistory, server });
   if (!items.length || document.querySelector('.wn')) return false;
   shownThisSession = true;
+  // Seen the moment it shows, here and in his record.
+  const value = seenValue(storage, server, items.map(x => x.id));
+  markSeen(storage, items.map(x => x.id));
+  try { onShown?.(value); } catch { /* the phone still remembers */ }
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const root = document.createElement('div');
   root.className = 'wn';

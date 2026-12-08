@@ -67,6 +67,8 @@ export const STATES = [
   { app: 'me', scenario: 'empty', name: 'me-today-empty', section: 'today', go: async () => {} },
   { app: 'me', scenario: 'emergency', name: 'me-today-emergency', section: 'today', go: async () => {} },
   { app: 'me', scenario: 'demo', name: 'me-whats-new', section: 'today', whatsNew: true, go: async () => {} },
+  // The loading screen: not a shell screen, so the anatomy rules do not apply.
+  { app: 'me', scenario: 'demo', name: 'me-splash', splash: 4600, plain: true, go: async () => {} },
   { app: 'me', scenario: 'demo', name: 'me-picture', section: 'today', go: async p => tap(p, '[data-picture]') },
   { app: 'me', scenario: 'demo', name: 'me-think', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-think]')).then(() => p.waitForTimeout(1500)) },
   { app: 'me', scenario: 'demo', name: 'me-bp-entry', section: 'today', go: async p => tap(p, '[data-readings]').then(() => tap(p, '[data-add],[data-primary]')) },
@@ -99,6 +101,7 @@ export const STATES = [
   { app: 'family', scenario: 'demo', name: 'fam-plan', section: 'dad', go: async p => tap(p, '.sh-dk[data-go="dad"]').then(() => tap(p, '[data-plan]')) },
   { app: 'family', scenario: 'demo', name: 'fam-log', section: 'dad', go: async p => tap(p, '.sh-dk[data-go="dad"]').then(() => tap(p, '[data-log]')) },
   { app: 'family', scenario: 'demo', name: 'fam-chat', section: 'ask', chat: true, go: async p => tap(p, '.sh-dk[data-go="ask"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-splash', splash: 700, plain: true, go: async () => {} },
   { app: 'family', scenario: 'demo', name: 'fam-chat-answer', section: 'ask', chat: true, go: async p => tap(p, '.sh-dk[data-go="ask"]').then(() => askLeffy(p, 'What does his calcium score mean?')) },
   { app: 'family', scenario: 'demo', name: 'fam-chat-reply', section: 'ask', chat: true, go: async p => tap(p, '.sh-dk[data-go="ask"]').then(() => askLeffy(p, 'What does his calcium score mean?', false)) },
 ];
@@ -324,7 +327,19 @@ async function openState(browser, base, st, [w, h]) {
       }
     } catch { /* storage blocked */ }
   }, { ids: WHATS_NEW.map(x => x.id), persona, whatsNew: !!st.whatsNew });
-  await p.goto(base + (st.path || (st.app === 'me' ? '/me' : '/')), { waitUntil: 'networkidle' });
+  // The loading screen itself: the record never answers.
+  if (st.splash) await ctx.route('**/api/canon', () => {});
+  // What's new: the stand-in record is shared by every screen, and the others
+  // save what they have seen. This one reads the record without that list and
+  // saves nothing, so every size starts as someone who has not seen it.
+  if (st.whatsNew) {
+    await ctx.route('**/api/write', r => /"key":"app_/.test(r.request().postData() || '') ? r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }) : r.continue());
+    await ctx.route('**/api/canon', async r => { const res = await r.fetch(); const j = await res.json(); if (j.profile) delete j.profile.app_whats_new_seen; await r.fulfill({ response: res, json: j }); });
+  }
+  await p.goto(base + (st.path || (st.app === 'me' ? '/me' : '/')), { waitUntil: st.splash ? 'domcontentloaded' : 'networkidle' });
+  if (st.splash) { await p.waitForTimeout(st.splash); return { ctx, p, errors }; }
+  // Every other screen: the loading screen must have gone (stuck = a failure).
+  await p.locator('#splash').waitFor({ state: 'hidden', timeout: 20000 });
   await p.waitForTimeout(500);
   if (st.whatsNew) await p.evaluate(() => localStorage.setItem('kimon.me.t', '1'));
   await st.go(p);
@@ -385,7 +400,7 @@ async function main() {
           await p.waitForTimeout(500);
         }
         const found = await p.evaluate(audit, { minTap: st.app === 'me' ? 48 : 44 });
-        const an = await p.evaluate(anatomy, { section: st.section || null });
+        const an = st.plain ? { out: [], geo: {} } : await p.evaluate(anatomy, { section: st.section || null });
         found.push(...an.out);
         geos.push({ state: st.name, app: st.app, size: size.join('x'), ...an.geo });
         for (const e of errors) found.push({ kind: 'console-error', el: 'console', detail: e });

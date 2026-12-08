@@ -47,7 +47,7 @@ export function medsFromFacts(learned, canon = {}) {
 export function patientContext(canon) {
   if (!canon) return 'His live record could not be loaded right now. Answer from the evidence corpus and say that his record was unavailable.';
   const profile = Object.entries(canon.profile || {})
-    .filter(([k]) => !PII_KEYS.test(k) && k !== 'care_plan')
+    .filter(([k]) => !PII_KEYS.test(k) && k !== 'care_plan' && !k.startsWith('app_'))
     .map(([k, v]) => `${k}: ${v}${k === 'next_appointment' && isoDay(v) && isoDay(v) < melbDay(new Date()) ? ' (this date has passed; no new appointment is booked)' : ''}`).join('\n');
   const rows = (arr, n, fn) => (arr || []).slice(-n).map(fn).join('\n') || '(none recorded)';
   const routine = /^(nudge-seen|habit|meds-taken|fact|concern|load-failed)$/;

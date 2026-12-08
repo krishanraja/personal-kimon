@@ -131,18 +131,6 @@ body.kb .login .app-icon, body.kb .login .soft { display: none; }
 .nav-btn { display: grid; place-items: center; align-content: center; gap: 3px; color: var(--ink-3); font-size: 12px; font-weight: 600; }
 .nav-btn svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .nav-btn[aria-current="page"] { color: var(--accent); }
-
-  position: relative; width: min(46vw, 28dvh, 190px); aspect-ratio: 1; border-radius: 50%;
-  margin: 2dvh 0;
-  background: var(--accent);
-  color: var(--accent-ink); display: grid; place-items: center;
-  box-shadow: 0 24px 50px -18px var(--glow), inset 0 -8px 20px rgba(0,0,0,.12);
-  transition: transform .2s ease;
-}
-
-  flex: 1; min-height: 0; resize: none; border-radius: var(--radius); border: 1.5px solid var(--line);
-  background: var(--card); padding: 18px; font: 400 20px/1.4 var(--serif); overflow: hidden;
-}
 .beat { position: relative; width: 132px; height: 132px; display: grid; place-items: center; }
 .beat svg { width: 104px; height: 104px; position: relative; z-index: 1; overflow: visible; animation: heartbeat 1.3s ease-in-out infinite; transform-origin: 50% 55%; }
 .beat-l { fill: var(--accent); animation: halfL 1.3s ease-in-out infinite; }
@@ -153,6 +141,16 @@ body.kb .login .app-icon, body.kb .login .soft { display: none; }
 @keyframes halfR { 0%, 100% { transform: translateX(5px); } 14%, 42% { transform: translateX(1px); } }
 @keyframes heartbeat { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.1); } 28% { transform: scale(.98); } 42% { transform: scale(1.06); } 70% { transform: scale(1); } }
 @keyframes glow { 0% { transform: scale(.7); opacity: .7; } 100% { transform: scale(1.35); opacity: 0; } }
+
+/* The loading screen (js/splash.js): the heart, the name, one calm line. */
+.splash { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 6px;
+  padding: calc(24px + var(--safe-t)) 24px calc(24px + var(--safe-b)); background: var(--bg); text-align: center; transition: opacity .26s ease; }
+.splash.out { opacity: 0; pointer-events: none; }
+.splash[hidden], .warm .splash { display: none; }
+.splash-name { margin-top: 6px; font: 700 30px/1.1 var(--serif); letter-spacing: -.02em; color: var(--ink); }
+.splash-line { max-width: 280px; min-height: 2.8em; font-size: 16px; line-height: 1.4; color: var(--ink-2); }
+.splash-slow, .splash.slow .splash-now { display: none; }
+.splash.slow .splash-slow { display: inline; }
 
 .flag { border-radius: 16px; padding: 12px 14px; font-weight: 600; font-size: 15px; line-height: 1.35; color: #fff; }
 .flag.emergency { background: var(--emergency); }
@@ -296,6 +294,7 @@ body.kb .login .app-icon, body.kb .login .soft { display: none; }
 .mfoot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid var(--line); }
 .mfoot .meta { order: 3; flex: 1 0 100%; min-width: 0; font-size: 13px; line-height: 1.35; }
 .kicker { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.rec-empty .kicker { color: var(--ink-2); }
 .mhead { display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
 .mval { font: 600 2.6em/1 var(--serif); letter-spacing: -.01em; }
 .mval.none { font-size: 1.5em; color: var(--ink-3); }

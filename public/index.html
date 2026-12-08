@@ -17,10 +17,19 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
+<!-- Opened fresh in this tab a moment ago: no loading screen (js/splash.js). -->
+<script>try{if(Date.now()-(+sessionStorage.getItem('beside.fresh.fam')||0)<300000)document.documentElement.classList.add('warm')}catch(e){}</script>
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/shell.css">
 </head>
 <body class="sh">
+
+<!-- The loading screen: until the record has come from the server (js/splash.js). -->
+<div id="splash" class="splash" role="status" aria-live="polite">
+  <div class="beat" aria-hidden="true"><span class="beat-glow"></span><svg viewBox="0 0 100 100"><path class="beat-l" d="M50 84 C33 72 15 58 15 39.5 C15 27 24 18.5 35 18.5 C42 18.5 47 22.5 50 28.5 Z"/><path class="beat-r" d="M50 84 C67 72 85 58 85 39.5 C85 27 76 18.5 65 18.5 C58 18.5 53 22.5 50 28.5 Z"/></svg></div>
+  <p class="splash-name">Beside</p>
+  <p class="splash-line"><span class="splash-now">Getting the latest</span><span class="splash-slow">Still getting it. A slow connection takes a little longer.</span></p>
+</div>
 
 <!-- LOGIN -->
 <section id="login" class="login" hidden>
@@ -54,7 +63,7 @@
 </section>
 
 <!-- APP: the approved shell (docs/design/2026-12-05-app-shell) -->
-<main id="app" class="sh-app" hidden>
+<main id="app" class="sh-app" hidden data-splash-cover inert>
   <header class="sh-bar">
     <button type="button" class="sh-back" id="shBack" hidden aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="sh-head"><h1 class="sh-title" id="shTitle">His record</h1><span class="sh-chip" id="shChip" hidden></span></div>

@@ -150,9 +150,22 @@ MOCK_SHEET=1 MOCK_AI=1 node scripts/dev-server.mjs   # app on :3000, passcode "l
 ```
 
 **What's new (Kimon's app):** any change Kimon would notice adds one item,
-with a new id, to `WHATS_NEW` in `public/js/whats-new.js`. He sees it once,
-the next time he opens his app, and one tap closes it. Invisible fixes add
-nothing. A brand-new phone never sees it.
+with a new id, to `WHATS_NEW` in `public/js/whats-new.js`. He sees it once
+per person, not per phone: it comes up after the loading screen, only once
+his record has answered, and counts as seen the moment it shows. The ids he
+has seen are kept in his record (`Profile`, key `app_whats_new_seen`), so a
+second phone, the home-screen app or a reload never shows it again. Profile
+keys starting `app_` are the app's bookkeeping: they never reach Leffy,
+never count toward the North Star, never show as "seen" on Monitor.
+Invisible fixes add nothing. Someone who has never used the app never sees
+it.
+
+**Loading screen (both apps):** each page opens on the heart, "Beside" and
+"Getting the latest" (`public/js/splash.js`), until the record has come
+from the server. With a copy on the phone it waits 8 seconds at most, then
+the copy shows with its "saved copy" line while the load carries on. A page
+this tab loaded fresh in the last 5 minutes opens without it, so moving
+between Kimon's app and his Ask Leffy never flashes it.
 
 `MOCK_SHEET=1` runs the real `apps-script/Code.gs` against an in-memory sheet
 (`scripts/gas-emulator.mjs`), with Google Sheets' own typing of dates and

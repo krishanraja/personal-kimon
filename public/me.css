@@ -45,7 +45,7 @@ svg.i.s20 { width: 20px; height: 20px; }
 svg.i.s16 { width: 16px; height: 16px; stroke-width: 2.2; }
 
 .j-app { height: var(--app-h, 100dvh); max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: calc(64px + var(--safe-t)) minmax(0, 1fr) calc(64px + var(--safe-b)); }
-.j-loading { display: grid; place-items: center; height: 100dvh; }
+.j-loading { display: grid; place-items: center; grid-row: 1 / -1; grid-column: 1 / -1; min-height: 0; }
 
 /* header */
 .j-top { display: flex; align-items: center; gap: 8px; padding: var(--safe-t) 16px 0; }

@@ -128,7 +128,7 @@ export function monitor(canon, now = new Date()) {
     ...notes.filter(n => n.by === 'Kimon').map(n => n.tsUTC),
     ...(canon.testResults || []).filter(r => r.source === 'Kimon' && r.measuredAt).map(r => new Date(r.measuredAt).toISOString()),
     ...(canon.checkins || []).filter(c => c.by === 'Kimon').map(c => c.tsUTC),
-    ...(canon.changelog || []).filter(c => c.by === 'Kimon').map(c => c.ts),
+    ...(canon.changelog || []).filter(c => c.by === 'Kimon' && !isAppChange(c)).map(c => c.ts),
   ].filter(Boolean).sort().pop() || '';
   return {
     bp: bpInsight(canon, now),
@@ -153,6 +153,9 @@ export function pendingNudge(canon) {
 // Notes the app writes by itself from his phone, never something he added.
 export const LOAD_FAILED = 'load-failed';
 export const APP_TAGS = [LOAD_FAILED];
+// The app's own bookkeeping in his profile (keys starting "app_", such as
+// what he has seen in What's new): never his entry, never "last added".
+export const isAppChange = c => c.tab === 'Profile' && /^app_/.test(String(c.key));
 // When his record would not load even after he asked again: one note with the
 // kind of error only (timeout, offline, http-502...), never any text, so the
 // next check-up has evidence instead of a guess.
@@ -196,7 +199,7 @@ export function weeklyKimonEntries(canon = {}, weekStart = new Date(Date.now() -
   // One save can log two rows (a status and an answer): count it once.
   const seen = new Set();
   for (const c of canon.changelog || []) {
-    if (c.by !== 'Kimon' || !inWeek(c.ts)) continue;
+    if (c.by !== 'Kimon' || !inWeek(c.ts) || isAppChange(c)) continue;
     const k = `${c.tab}|${String(c.key).split('.')[0]}|${String(c.ts).slice(0, 16)}`;
     if (seen.has(k)) continue;
     seen.add(k);

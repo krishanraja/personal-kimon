@@ -15,12 +15,20 @@
 <link rel="manifest" href="/manifest-me.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
+<!-- Opened fresh in this tab a moment ago: no loading screen (js/splash.js). -->
+<script>try{if(Date.now()-(+sessionStorage.getItem('beside.fresh.me')||0)<300000)document.documentElement.classList.add('warm')}catch(e){}</script>
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/me.css">
 <link rel="stylesheet" href="/shell.css">
 </head>
 <body class="me">
-<div id="me" class="j-app"><div class="j-loading"><div class="beat" aria-hidden="true"><span class="beat-glow"></span><svg viewBox="0 0 100 100"><path class="beat-l" d="M50 84 C33 72 15 58 15 39.5 C15 27 24 18.5 35 18.5 C42 18.5 47 22.5 50 28.5 Z"/><path class="beat-r" d="M50 84 C67 72 85 58 85 39.5 C85 27 76 18.5 65 18.5 C58 18.5 53 22.5 50 28.5 Z"/></svg></div></div></div>
+<!-- The loading screen: until the record has come from the server (js/splash.js). -->
+<div id="splash" class="splash" role="status" aria-live="polite">
+  <div class="beat" aria-hidden="true"><span class="beat-glow"></span><svg viewBox="0 0 100 100"><path class="beat-l" d="M50 84 C33 72 15 58 15 39.5 C15 27 24 18.5 35 18.5 C42 18.5 47 22.5 50 28.5 Z"/><path class="beat-r" d="M50 84 C67 72 85 58 85 39.5 C85 27 76 18.5 65 18.5 C58 18.5 53 22.5 50 28.5 Z"/></svg></div>
+  <p class="splash-name">Beside</p>
+  <p class="splash-line"><span class="splash-now">Getting the latest</span><span class="splash-slow">Still getting it. A slow connection takes a little longer.</span></p>
+</div>
+<div id="me" class="j-app" data-splash-cover inert><div class="j-loading"><div class="beat" aria-hidden="true"><span class="beat-glow"></span><svg viewBox="0 0 100 100"><path class="beat-l" d="M50 84 C33 72 15 58 15 39.5 C15 27 24 18.5 35 18.5 C42 18.5 47 22.5 50 28.5 Z"/><path class="beat-r" d="M50 84 C67 72 85 58 85 39.5 C85 27 76 18.5 65 18.5 C58 18.5 53 22.5 50 28.5 Z"/></svg></div></div></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="/js/me.js"></script>
 </body>

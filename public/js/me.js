@@ -15,7 +15,8 @@ import { currentMeds, dailyMeds, medLine, needsCheck, CONFIRM_TAG, MED_CHECK_TAG
 import { createOutbox, newOpId } from './outbox.js';
 import { todaysQuestion, todaysSlot, quickNote } from './quick-checks.js';
 import { doctorSummary, nextQuestions, doctorText, apptLine, ASKED_TAG, RESULT_TAG } from './for-doctor.js';
-import { showWhatsNew } from './whats-new.js';
+import { showWhatsNew, SEEN_KEY, seenOnServer, missingFromRecord } from './whats-new.js';
+import { startSplash, hideSplash, within, markFresh, warm, WAIT_WITH_COPY } from './splash.js';
 import { leffySvg } from './leffy.js';
 import { pendingDocs, INBOX_DONE } from './inbox-model.js';
 import { MED_CATALOG, MED_WHEN, NOT_SURE, strengthsOf, inCatalog } from './med-catalog.js';
@@ -1455,6 +1456,7 @@ keepFresh({ safe: () => app.dataset.tabroot === '1' && calm() });
 
 /* ---------- boot ---------- */
 (async () => {
+  startSplash();
   try {
     const r = await fetch('/api/session', { credentials: 'same-origin', signal: AbortSignal.timeout(10000) });
     if (r.status === 401) return toLogin();
@@ -1465,19 +1467,36 @@ keepFresh({ safe: () => app.dataset.tabroot === '1' && calm() });
   const start = new URLSearchParams(location.search).get('tab');
   const first = { health: healthScreen, meds: medsScreen }[start] || todayScreen;
   if (start) history.replaceState(null, '', '/me');
-  if (canon) first();
-  await flush(); await load();
+  // The loading screen stays until the record has come from the server. With
+  // a copy on this phone it waits WAIT_WITH_COPY at most, then the copy shows
+  // while the load carries on. Opened warm (this tab, minutes ago): no wait.
+  let settled = false;
+  const loading = flush().then(() => load()).finally(() => { settled = true; });
+  const quick = warm() && !!canon;
+  if (!quick) await within(loading, canon ? WAIT_WITH_COPY : 20000);
   if (!canon) canon = { notes: [], profile: {} };
+  const early = !settled; // drawn before the server answered: draw again after
+  first();
+  await hideSplash();
+  await loading;
+  if (fresh) markFresh('me');
   // Refresh, but never pull him out of something he's doing.
-  if (app.dataset.tabroot === '1' || app.querySelector('.j-loading')) current();
-  // Once, after a change he would notice: what's new. Only on his own home
-  // screens, never over an urgent screen, and not on a brand-new phone.
-  if (app.dataset.tabroot === '1' && !document.body.classList.contains('preview')) {
-    showWhatsNew({
+  if (early && (app.dataset.tabroot === '1' || app.querySelector('.j-loading'))) current();
+  // Once per person, after a change he would notice: what's new. Only when
+  // his record answered (it holds what he has seen), only on his own home
+  // screens, never over an urgent screen, and not for a brand-new user.
+  if (fresh && app.dataset.tabroot === '1' && !document.body.classList.contains('preview')) {
+    const server = seenOnServer(canon.profile?.[SEEN_KEY]);
+    const save = value => { const p = { key: SEEN_KEY, value }; applyLocal('profile', p); send('profile', p); };
+    // Nothing new to show: still give his record what this phone has seen.
+    const shown = showWhatsNew({
       storage: ls, icon: id => ic(id, 's20'),
+      server, onShown: save,
       hasHistory: readings().length > 0 || (canon?.notes || []).some(n => n.by === 'Kimon'),
       onAction: a => { if (a === 'doctor') doctorScreen(); if (a === 'photo') addDocScreen(); if (a === 'letters') lettersScreen(); if (a === 'picture') pictureScreen(() => todayScreen()); if (a === 'adddoc') addDocScreen(); if (a === 'leffy') location.assign('/?full=1&leffy=1'); },
     });
+    const missing = shown ? '' : missingFromRecord(ls, server);
+    if (missing) save(missing);
   }
 })();
 

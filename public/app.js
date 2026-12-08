@@ -10,6 +10,7 @@ import { mountDad, refreshDad, dadHome } from '/js/dad.js';
 import { resultsText } from '/js/speech.js';
 import { canRecord, startRecording, transcribeBlob } from '/js/recorder.js';
 import { mountChat, refreshChat, sendToChat, checkPending, stopSpeaking, photoToChat, showChat } from '/js/chat.js';
+import { startSplash, hideSplash, within, markFresh, warm, WAIT_WITH_COPY } from '/js/splash.js';
 import { person, matchPerson, CALL_OPTIONS } from '/js/people.js';
 import { doctorSummary, summaryLines, nextQuestions, appointment, apptLine } from '/js/for-doctor.js';
 import { setFrame } from '/js/frame.js';
@@ -62,6 +63,7 @@ async function loadCanon() {
   try {
     canon = await api('/api/canon', { timeout: 14000 });
     store.set('canon', canon);
+    markFresh('fam');
     setSync('ok', 'Up to date');
     refreshRecord(); refreshDad(); refreshChat();
     if (!checkTouched) buildCheck();
@@ -101,6 +103,7 @@ $('#gearBtn').addEventListener('click', () => flushQueue().then(loadCanon));
 
 /* ---------------- login / boot ---------------- */
 function showLogin() {
+  hideSplash();
   $('#app').hidden = true; $('#login').hidden = false;
   $('#loginCode').hidden = false; $('#loginWho').hidden = true;
   setTimeout(() => $('#code').focus(), 50);
@@ -176,6 +179,7 @@ $('#whoName').addEventListener('submit', async e => {
 });
 
 async function boot() {
+  startSplash();
   try {
     const r = await fetch('/api/session', { credentials: 'same-origin', signal: AbortSignal.timeout(10000) });
     if (r.status === 401) return showLogin();
@@ -198,8 +202,11 @@ async function boot() {
   // A question he chose comes from this tab's sessionStorage, read once;
   // never from the address, so no link can ask Leffy anything in his name.
   if (isKimon() && new URLSearchParams(location.search).has('leffy')) kimonLeffy(takeAsk(sessionStorage));
-  await flushQueue();
-  loadCanon();
+  // The loading screen stays until the record has come from the server (at
+  // most WAIT_WITH_COPY with a copy on this phone; none when opened warm).
+  const loading = flushQueue().then(loadCanon);
+  if (!warm()) await within(loading, canon ? WAIT_WITH_COPY : 20000);
+  hideSplash();
   checkPending();
 }
 

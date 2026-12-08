@@ -29,7 +29,13 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
   helper (`public/js/leffy.js`). Type, talk, or tap a predicted reply pill.
   Replies stream in as he "talks"; each one carries urgency, what to do, what
   to watch for, questions for the doctor and its sources. Grounded in his
-  live record, the knowledge bank and `knowledge/cac-evidence-corpus.md`.
+  live record, the knowledge bank and `knowledge/cac-evidence-corpus.md`,
+  and he searches the open web for each health question (from Melbourne, at
+  least twice: latest evidence, and local practical details). Under each
+  reply: "Also worth knowing" (up to 3 things nobody asked, hidden when the
+  reply is urgent) and a "Full answer" of up to 400 words. Links show only
+  for pages he actually retrieved; a short block list keeps out known
+  misinformation sites (`lib/ai.js`).
   Every message and reply is logged to the sheet (`Notes`, tag `concern`).
 - **Photo of a test result**: camera or photo library, from Kimon's home,
   the chat, or Results. The photo is shrunk on the phone, read by the model,

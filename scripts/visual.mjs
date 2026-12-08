@@ -35,6 +35,14 @@ const DARK = process.argv.includes('--dark');
 /* ---------- the states ---------- */
 // A target on a later page: try each page of the shell's pager, then turn
 // any older deck with Next, until it shows.
+// Ask Leffy one question (scripted model), then open the full answer.
+const askLeffy = async (p, q, open = true) => {
+  await p.locator('#msg').fill(q);
+  await p.locator('#sendBtn').click();
+  await p.locator('[data-more="detail"]').last().waitFor({ timeout: 20000 });
+  if (open) await p.locator('[data-more="detail"]').last().click();
+  await p.waitForTimeout(700);
+};
 const tap = async (p, sel) => {
   const seen = () => p.locator(sel).first().isVisible().catch(() => false);
   // Step through the shell pager one page at a time (it may show a window of numbers).
@@ -75,6 +83,7 @@ export const STATES = [
   { app: 'me', scenario: 'demo', name: 'me-question', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-q]')) },
   { app: 'me', scenario: 'demo', name: 'me-adddoc', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-adddoc]')) },
   { app: 'me', scenario: 'demo', name: 'me-leffy', section: 'ask', chat: true, path: '/?full=1&leffy=1', go: async () => {} },
+  { app: 'me', scenario: 'demo', name: 'me-leffy-answer', section: 'ask', chat: true, path: '/?full=1&leffy=1', go: async p => askLeffy(p, 'What does my calcium score mean?') },
   // The family app
   { app: 'family', scenario: 'demo', name: 'fam-record', section: 'record', go: async () => {} },
   { app: 'family', scenario: 'empty', name: 'fam-record-empty', section: 'record', go: async () => {} },
@@ -90,6 +99,8 @@ export const STATES = [
   { app: 'family', scenario: 'demo', name: 'fam-plan', section: 'dad', go: async p => tap(p, '.sh-dk[data-go="dad"]').then(() => tap(p, '[data-plan]')) },
   { app: 'family', scenario: 'demo', name: 'fam-log', section: 'dad', go: async p => tap(p, '.sh-dk[data-go="dad"]').then(() => tap(p, '[data-log]')) },
   { app: 'family', scenario: 'demo', name: 'fam-chat', section: 'ask', chat: true, go: async p => tap(p, '.sh-dk[data-go="ask"]') },
+  { app: 'family', scenario: 'demo', name: 'fam-chat-answer', section: 'ask', chat: true, go: async p => tap(p, '.sh-dk[data-go="ask"]').then(() => askLeffy(p, 'What does his calcium score mean?')) },
+  { app: 'family', scenario: 'demo', name: 'fam-chat-reply', section: 'ask', chat: true, go: async p => tap(p, '.sh-dk[data-go="ask"]').then(() => askLeffy(p, 'What does his calcium score mean?', false)) },
 ];
 
 /* ---------- the checks, run in the page ---------- */

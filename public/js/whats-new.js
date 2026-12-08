@@ -6,6 +6,8 @@ import { createLeffy } from './leffy.js';
 import { fitScreen } from './fit.js';
 
 export const WHATS_NEW = [
+  { id: '2026-12-leffy-web', icon: 'leffy', tone: 'fam', title: 'Leffy looks things up for you',
+    line: 'He searches the whole web for what is new, adds what else is worth knowing, and has a Full answer under each reply.', action: 'leffy' },
   { id: '2026-12-adddoc', icon: 'cam', tone: 'tabl', title: 'Add a letter or result',
     line: 'A photo, a screenshot or a PDF. Got it by email? Forward it from your own email. Show me has the address to copy.', action: 'adddoc' },
   { id: '2026-12-calm', icon: 'trend', tone: 'bp', title: 'A calmer Today, and your picture',

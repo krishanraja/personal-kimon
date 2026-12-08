@@ -137,19 +137,22 @@ test("What's new: one item for letters and results, plain, no em dashes", () => 
   const it = WHATS_NEW.find(x => x.id === '2026-12-letters');
   assert.ok(it);
   assert.equal(it.action, 'letters');
-  assert.equal(WHATS_NEW[2].id, '2026-12-letters');
   assert.doesNotMatch(JSON.stringify(it), /—/);
 });
 
+// Newest first: each item sits just before the one added before it.
+const at = id => WHATS_NEW.findIndex(x => x.id === id);
+
 test("What's new: the calm reskin and the picture come next, plain, no em dashes", () => {
-  assert.equal(WHATS_NEW[1].id, '2026-12-calm');
-  assert.equal(WHATS_NEW[1].action, 'picture');
-  assert.doesNotMatch(JSON.stringify(WHATS_NEW[1]), /\u2014|because|likely|risk/i);
+  const it = WHATS_NEW[at('2026-12-calm')];
+  assert.equal(at('2026-12-calm') + 1, at('2026-12-letters'));
+  assert.equal(it.action, 'picture');
+  assert.doesNotMatch(JSON.stringify(it), /\u2014|because|likely|risk/i);
 });
 
-test("What's new: Add a document comes first, opens its screen, and never names the address", () => {
-  const it = WHATS_NEW[0];
-  assert.equal(it.id, '2026-12-adddoc');
+test("What's new: Add a document comes before the reskin, opens its screen, and never names the address", () => {
+  const it = WHATS_NEW[at('2026-12-adddoc')];
+  assert.equal(at('2026-12-adddoc') + 1, at('2026-12-calm'));
   assert.equal(it.action, 'adddoc');
   // The forwarding address is a server setting; this repository is public.
   assert.doesNotMatch(JSON.stringify(it), /@|\u2014/);

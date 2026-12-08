@@ -9,11 +9,9 @@ import { pickPhoto, shrink } from './photo.js';
 import { bank, bankItems, bankSize, forgetNote } from './knowledge-bank.js';
 import { monitor } from './kimon-model.js';
 import { fmtDate } from './metrics.js';
+import { esc, linkify, detailHtml } from './rich-text.js';
 
 const $ = (s, el = document) => el.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const linkify = s => esc(s).replace(/\b(vved\.org\.au)\b/g, '<a href="https://$1" target="_blank" rel="noopener">$1</a>')
-  .replace(/\b(000|1300 60 60 24|1800 022 222)\b/g, m => `<a href="tel:${m.replace(/\s/g, '')}">${m}</a>`);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const LEVEL = { emergency: 'Emergency', urgent: 'Get seen today', soon: 'This week' };
@@ -150,6 +148,19 @@ function dayLine(ts, prev) {
 
 function list(items) { return `<ol class="blist">${items.map(t => `<li><span>${linkify(t)}</span></li>`).join('')}</ol>`; }
 
+// A source link: the page's title, and the site it is on.
+function srcLink(e) {
+  if (!e.url) return '';
+  const title = String(e.title || e.site || 'source').split(/ [-|:] | [–|] /)[0].trim().slice(0, 60);
+  return `<a class="src" href="${esc(e.url)}" target="_blank" rel="noopener"><span>${esc(title)}</span>${e.site ? `<small>${esc(e.site)}${e.tier === 'medical' ? ' · health body' : ''}</small>` : ''}</a>`;
+}
+
+// What Leffy found that nobody asked about: shown, never hidden.
+function alsoKnowHtml(a) {
+  if (!a.alsoKnow?.length) return '';
+  return `<div class="bsec also"><p class="bk">Also worth knowing</p><ul class="alsok">${a.alsoKnow.map(e => `<li>${linkify(e.point)}${e.url ? srcLink(e) : e.ref === 'record' ? ` <small>from ${isKimon() ? 'your' : 'his'} record</small>` : ''}</li>`).join('')}</ul></div>`;
+}
+
 function leffyBody(m) {
   if (m.pending) {
     return `<div class="bubble typing"><span class="btext stream">${esc(m.text || '')}</span>${m.text ? '' : '<span class="dots"><i></i><i></i><i></i></span>'}</div>`;
@@ -164,12 +175,14 @@ function leffyBody(m) {
       <p class="btext">${linkify(a.reply || '')}</p>
       ${a.doNow?.length ? `<div class="bsec"><p class="bk">Do this</p>${list(a.doNow)}</div>` : ''}
       ${hot && c ? `<div class="bsec who"><p class="bk">${esc(c.title)}</p>${c.lines.map(l => `<p>${linkify(l)}</p>`).join('')}</div>` : ''}
+      ${hot ? '' : alsoKnowHtml(a)}
     </div>
     ${a.results?.length ? resultsCard(m) : ''}
     ${m.answer ? `<div class="bmeta">
+      ${a.detail ? '<button data-more="detail">Full answer</button>' : ''}
       ${a.watchFor?.length ? '<button data-more="watch">Watch for</button>' : ''}
       ${a.askTheDoctor?.length ? '<button data-more="doctor">Ask the doctor</button>' : ''}
-      ${a.evidence?.length || a.limits ? '<button data-more="src">Sources</button>' : ''}
+      ${a.evidence?.length || a.limits ? `<button data-more="src">Sources${links(a) ? ` (${links(a)})` : ''}</button>` : ''}
       <button data-say aria-label="Read aloud">${ICON.speaker}</button>
     </div><div class="bmore" hidden></div>` : ''}`;
 }
@@ -252,17 +265,25 @@ function wireMsg(n) {
     b.setAttribute('aria-expanded', 'true');
     box.innerHTML = moreHtml(m.answer, kind); box.hidden = false;
     box.querySelector('[data-addq]')?.addEventListener('click', ev => addQuestions(m.answer.askTheDoctor, ev.target));
-    scrollDown();
+    // A long full answer opens at its start, not its end.
+    if (kind === 'detail') {
+      const t = $('#thread', el);
+      requestAnimationFrame(() => t.scrollTo({ top: t.scrollTop + box.getBoundingClientRect().top - t.getBoundingClientRect().top - 12, behavior: 'smooth' }));
+    } else scrollDown();
   });
   const save = n.querySelector('[data-saveres]');
   if (save) save.onclick = () => saveResults(m, n);
 }
 
+// How many different pages this answer links to.
+function links(a) { return new Set([...(a.evidence || []), ...(a.alsoKnow || [])].map(e => e.url).filter(Boolean)).size; }
+
 function moreHtml(a, kind) {
+  if (kind === 'detail') return `<p class="bk">The full answer</p><div class="bdetail">${detailHtml(a.detail)}</div>`;
   if (kind === 'watch') return `<p class="bk">Watch for</p>${list(a.watchFor)}`;
   if (kind === 'doctor') return `<p class="bk">Ask the doctor</p>${list(a.askTheDoctor)}<button class="pill" data-addq>Add to ${isKimon() ? 'my' : 'his'} questions</button>`;
   return `<p class="bk">Where this comes from</p>
-    ${a.evidence?.length ? `<ul class="srcs">${a.evidence.map(e => `<li>${esc(e.point)}${e.url ? ` <a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(String(e.title || 'source').split(/[-|:]/)[0].trim().slice(0, 48))}</a>` : ' <small>general medical knowledge</small>'}</li>`).join('')}</ul>` : ''}
+    ${a.evidence?.length ? `<ul class="srcs">${a.evidence.map(e => `<li>${esc(e.point)}${e.url ? srcLink(e) : ' <small>general medical knowledge</small>'}</li>`).join('')}</ul>` : ''}
     ${a.usedFromRecord?.length ? `<p class="meta">From the record: ${esc(a.usedFromRecord.join(' · '))}</p>` : ''}
     ${a.limits ? `<p class="meta">${esc(a.limits)}</p>` : ''}`;
 }

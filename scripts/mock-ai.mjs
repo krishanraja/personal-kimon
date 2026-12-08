@@ -66,7 +66,13 @@ function chat(msg, image, who) {
     learned: [{ topic: 'symptom', fact: 'Dizzy spells last a few seconds and pass on their own (Oct 2026)' }], results: [], limits: '',
   };
   if (/thank/.test(m)) return { reply: 'Anytime. I am here whenever you need me. Siga siga.', urgency: 'routine', doNow: [], watchFor: [], askTheDoctor: [], evidence: [], usedFromRecord: [], replies: ['How is his cholesterol?', 'What should we ask the cardiologist?'], learned: [], results: [], limits: '' };
+  const REHAB = 'https://www.heartfoundation.org.au/your-heart/support/cardiac-rehabilitation';
   return {
+    alsoKnow: [
+      { point: 'Heart Foundation walking groups and cardiac rehab programs run across Melbourne, and many are free.', ref: REHAB },
+      { point: 'There is no cholesterol test in the record since August, so a re-check is due.', ref: 'record' },
+    ],
+    detail: 'What the score means:\nA calcium score counts hard plaque in the heart arteries. Over 400 is called severe. It shows plaque has built up over many years.\n\nWhat it does not mean:\nIt does not show how narrow the arteries are. Many people with a high score have no blockage that needs a stent.\n\nWhat usually happens next:\n- A strong statin (a cholesterol-lowering pill) to bring LDL under 1.8, or lower\n- Blood pressure checks at home\n- A CTCA scan or stress test if there are symptoms\n\nCosts in Melbourne:\nStatins are on the PBS, so a month costs the general co-payment or less with a concession card.',
     reply: who.name === 'you'
       ? 'Your calcium score of 500 means there is a lot of hard plaque (fatty build-up) in your heart arteries. It does not mean they are blocked. The main job now is bringing your LDL cholesterol down and seeing the cardiologist.'
       : `${cap(who.poss)} calcium score of 500 means there is a lot of hard plaque (fatty build-up) in his heart arteries. It does not mean they are blocked. The main job now is bringing his LDL cholesterol down and seeing the cardiologist.`,
@@ -78,7 +84,7 @@ function chat(msg, image, who) {
 
 export async function mockComplete({ system, user, onProgress = () => {}, onText = () => {}, web }) {
   const { msg, image, text: prompt } = latest(user);
-  let out;
+  let out, searched = false;
   if (/"paras":/.test(system)) {
     // "Think it through": connects the picture's items, in the rules' words.
     await sleep(700);
@@ -97,12 +103,17 @@ export async function mockComplete({ system, user, onProgress = () => {}, onText
       meaning: 'Good news. Your LDL (the bad cholesterol) is 2.1, down from 4.0 in August. Your goal is under 1.8, so you are close but not there yet.', urgency: 'routine', askNext: 'My LDL is 2.1 and my goal is under 1.8. What is the next step to get there?' };
   }
   else {
-    if (web && /cost|pbs|price/i.test(msg)) { onProgress({ kind: 'search' }); await sleep(300); onProgress({ kind: 'results', n: 5 }); }
+    // Like the real prompt: search on every real question, not on small talk.
+    if (web && !image && !/thank/i.test(msg)) {
+      for (let i = 0; i < 2; i++) { onProgress({ kind: 'search' }); await sleep(250); onProgress({ kind: 'results', n: 5 }); }
+      searched = true;
+    }
     await sleep(400);
     out = chat(msg, image, term(prompt));
   }
   const text = JSON.stringify(out);
   onText(null); onProgress({ kind: 'writing' });
   for (let i = 0; i < text.length; i += 24) { onText(text.slice(i, i + 24)); await sleep(12); }
-  return { text, model: 'mock', tools: 'none', sources: [] };
+  const sources = searched ? [{ url: 'https://www.heartfoundation.org.au/your-heart/support/cardiac-rehabilitation', title: 'Cardiac rehabilitation | Heart Foundation' }] : [];
+  return { text, model: 'mock', tools: searched ? 'web' : 'none', searches: searched ? 2 : 0, sources };
 }

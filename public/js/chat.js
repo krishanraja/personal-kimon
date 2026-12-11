@@ -9,11 +9,9 @@ import { pickPhoto, shrink } from './photo.js';
 import { bank, bankItems, bankSize, forgetNote } from './knowledge-bank.js';
 import { monitor } from './kimon-model.js';
 import { fmtDate } from './metrics.js';
+import { esc, linkify, detailHtml } from './rich-text.js';
 
 const $ = (s, el = document) => el.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const linkify = s => esc(s).replace(/\b(vved\.org\.au)\b/g, '<a href="https://$1" target="_blank" rel="noopener">$1</a>')
-  .replace(/\b(000|1300 60 60 24|1800 022 222)\b/g, m => `<a href="tel:${m.replace(/\s/g, '')}">${m}</a>`);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const LEVEL = { emergency: 'Emergency', urgent: 'Get seen today', soon: 'This week' };
@@ -62,11 +60,11 @@ export function mountChat(root, context) {
   let p = null; try { p = JSON.parse(localStorage.getItem('kimon.pendingAsk') || 'null'); } catch { /* none */ }
   chat.msgs.forEach(m => { if (m.pending && !(p && p.id === m.id && Date.now() - p.ts < 15 * 60000)) { m.pending = false; m.failed = true; } });
   el.innerHTML = `
-    <header class="chat-head">
+    <div class="chat-head">
       <div class="lf-stage"><span class="lf-halo"></span><div id="lfHead"></div></div>
       <button class="chat-title" id="lfTitle" type="button" aria-label="What Leffy knows"><b>Leffy</b><span id="lfStatus" class="idle" aria-live="polite"></span></button>
       <button class="icon-btn" id="newChat" type="button" aria-label="Start a new chat">${ICON.compose}</button>
-    </header>
+    </div>
     <div class="thread" id="thread" role="log" aria-label="Chat with Leffy"></div>
     <div class="dock">
       <div class="suggest" id="suggest" aria-label="Suggested replies"></div>
@@ -150,6 +148,19 @@ function dayLine(ts, prev) {
 
 function list(items) { return `<ol class="blist">${items.map(t => `<li><span>${linkify(t)}</span></li>`).join('')}</ol>`; }
 
+// A source link: the page's title, and the site it is on.
+function srcLink(e) {
+  if (!e.url) return '';
+  const title = String(e.title || e.site || 'source').split(/ [-|:] | [–|] /)[0].trim().slice(0, 60);
+  return `<a class="src" href="${esc(e.url)}" target="_blank" rel="noopener"><span>${esc(title)}</span>${e.site ? `<small>${esc(e.site)}${e.tier === 'medical' ? ' · health body' : ''}</small>` : ''}</a>`;
+}
+
+// What Leffy found that nobody asked about: shown, never hidden.
+function alsoKnowHtml(a) {
+  if (!a.alsoKnow?.length) return '';
+  return `<div class="bsec also"><p class="bk">Also worth knowing</p><ul class="alsok">${a.alsoKnow.map(e => `<li>${linkify(e.point)}${e.url ? srcLink(e) : e.ref === 'record' ? ` <small>from ${isKimon() ? 'your' : 'his'} record</small>` : ''}</li>`).join('')}</ul></div>`;
+}
+
 function leffyBody(m) {
   if (m.pending) {
     return `<div class="bubble typing"><span class="btext stream">${esc(m.text || '')}</span>${m.text ? '' : '<span class="dots"><i></i><i></i><i></i></span>'}</div>`;
@@ -164,12 +175,14 @@ function leffyBody(m) {
       <p class="btext">${linkify(a.reply || '')}</p>
       ${a.doNow?.length ? `<div class="bsec"><p class="bk">Do this</p>${list(a.doNow)}</div>` : ''}
       ${hot && c ? `<div class="bsec who"><p class="bk">${esc(c.title)}</p>${c.lines.map(l => `<p>${linkify(l)}</p>`).join('')}</div>` : ''}
+      ${hot ? '' : alsoKnowHtml(a)}
     </div>
     ${a.results?.length ? resultsCard(m) : ''}
     ${m.answer ? `<div class="bmeta">
+      ${a.detail ? '<button data-more="detail">Full answer</button>' : ''}
       ${a.watchFor?.length ? '<button data-more="watch">Watch for</button>' : ''}
       ${a.askTheDoctor?.length ? '<button data-more="doctor">Ask the doctor</button>' : ''}
-      ${a.evidence?.length || a.limits ? '<button data-more="src">Sources</button>' : ''}
+      ${a.evidence?.length || a.limits ? `<button data-more="src">Sources${links(a) ? ` (${links(a)})` : ''}</button>` : ''}
       <button data-say aria-label="Read aloud">${ICON.speaker}</button>
     </div><div class="bmore" hidden></div>` : ''}`;
 }
@@ -252,17 +265,25 @@ function wireMsg(n) {
     b.setAttribute('aria-expanded', 'true');
     box.innerHTML = moreHtml(m.answer, kind); box.hidden = false;
     box.querySelector('[data-addq]')?.addEventListener('click', ev => addQuestions(m.answer.askTheDoctor, ev.target));
-    scrollDown();
+    // A long full answer opens at its start, not its end.
+    if (kind === 'detail') {
+      const t = $('#thread', el);
+      requestAnimationFrame(() => t.scrollTo({ top: t.scrollTop + box.getBoundingClientRect().top - t.getBoundingClientRect().top - 12, behavior: 'smooth' }));
+    } else scrollDown();
   });
   const save = n.querySelector('[data-saveres]');
   if (save) save.onclick = () => saveResults(m, n);
 }
 
+// How many different pages this answer links to.
+function links(a) { return new Set([...(a.evidence || []), ...(a.alsoKnow || [])].map(e => e.url).filter(Boolean)).size; }
+
 function moreHtml(a, kind) {
+  if (kind === 'detail') return `<p class="bk">The full answer</p><div class="bdetail">${detailHtml(a.detail)}</div>`;
   if (kind === 'watch') return `<p class="bk">Watch for</p>${list(a.watchFor)}`;
   if (kind === 'doctor') return `<p class="bk">Ask the doctor</p>${list(a.askTheDoctor)}<button class="pill" data-addq>Add to ${isKimon() ? 'my' : 'his'} questions</button>`;
   return `<p class="bk">Where this comes from</p>
-    ${a.evidence?.length ? `<ul class="srcs">${a.evidence.map(e => `<li>${esc(e.point)}${e.url ? ` <a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(String(e.title || 'source').split(/[-|:]/)[0].trim().slice(0, 48))}</a>` : ' <small>general medical knowledge</small>'}</li>`).join('')}</ul>` : ''}
+    ${a.evidence?.length ? `<ul class="srcs">${a.evidence.map(e => `<li>${esc(e.point)}${e.url ? srcLink(e) : ' <small>general medical knowledge</small>'}</li>`).join('')}</ul>` : ''}
     ${a.usedFromRecord?.length ? `<p class="meta">From the record: ${esc(a.usedFromRecord.join(' · '))}</p>` : ''}
     ${a.limits ? `<p class="meta">${esc(a.limits)}</p>` : ''}`;
 }
@@ -301,9 +322,12 @@ function renderSuggest() {
   else pills = [];
   box.innerHTML = pills.map(p => `<button type="button" class="spill" data-pill>${esc(p)}</button>`).join('')
     + (!last ? `<button type="button" class="spill photo" data-photo>${ICON.cam}<span>Read a test result</span></button>` : '');
-  // One row that scrolls sideways; a soft edge shows when there is more.
-  const edge = () => box.classList.toggle('more', box.scrollLeft + box.clientWidth < box.scrollWidth - 4);
-  box.scrollLeft = 0; box.onscroll = edge; requestAnimationFrame(edge);
+  // Whole pills only, in up to two rows: any that would not fit are left out,
+  // never cut off and never scrolled to.
+  const trim = () => { const ps = [...box.children]; ps.forEach(p => { p.hidden = false; }); for (let i = ps.length - 1; i > 0 && box.scrollHeight > box.clientHeight + 1; i--) ps[i].hidden = true; };
+  requestAnimationFrame(trim);
+  if (!box.__ro) { box.__ro = new ResizeObserver(() => trim()); box.__ro.observe(box); }
+  box.__trim = trim;
   const unsaved = last?.role === 'leffy' && last.answer?.results?.some(r => !r.duplicate) && !last.resultsSaved ? last : null;
   box.querySelectorAll('[data-pill]').forEach(b => b.onclick = () => {
     navigator.vibrate?.(8);
@@ -588,7 +612,7 @@ function bankSheet() {
         <div class="bank-top"><div class="bank-lf" aria-hidden="true"></div><div><p class="kicker">What Leffy knows</p>
         <h3 class="sheet-title">${groups.length ? `${bankSize(b)} things about ${ctx.me().leffy}` : 'Nothing logged yet'}</h3></div></div>
         <p class="soft">Built from every log, check-in, photo and chat since ${b?.since ? esc(fmtDate(b.since, { year: true })) : 'the start'}. It gets sharper with each one.</p>
-        <div class="bank-list">${groups.map(g => `<section><p class="kicker">${esc(g.title)}${g.learned ? ' <small>learned in chats</small>' : ''}</p><ul>${g.items.map(i => `<li>${g.learned ? `<span>${esc(i)}</span><button class="forget" data-forget="${esc(i)}" data-topic="${esc(g.topic)}" aria-label="Forget this">Forget</button>` : esc(i)}</li>`).join('')}</ul></section>`).join('')}</div>
+        <div class="bank-list">${groups.map(g => `<section><p class="kicker">${esc(g.title)}${g.learned ? ' <small>learned in chats</small>' : ''}</p>${g.topic === 'medicine' ? '<p class="soft">Not confirmed. The medicines list is the truth; correct it in My medicines.</p>' : ''}<ul>${g.items.map(i => `<li>${g.learned ? `<span>${esc(i)}</span><button class="forget" data-forget="${esc(i)}" data-topic="${esc(g.topic)}" aria-label="Forget this">Forget</button>` : esc(i)}</li>`).join('')}</ul></section>`).join('')}</div>
         <button class="btn primary" data-done>Done</button>`;
       createLeffy(sheet.querySelector('.bank-lf'));
       sheet.querySelector('[data-done]').onclick = close;

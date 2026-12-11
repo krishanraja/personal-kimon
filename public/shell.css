@@ -1,0 +1,347 @@
+/* The approved app shell (docs/design/2026-12-05-app-shell, approved by Krish
+   5 Dec 2026), ported from the mock. Every screen of both apps sits in it:
+   fixed top bar (title, date, chip), size-specific navigation (bottom bar,
+   rail, sidebar), one primary action in one place, tiles in the content area.
+   Class names carry the sh- prefix so they never collide with older styles. */
+
+body.sh{--bg:#e9ebe4;--surface:#fcfcfb;--ink:#14202a;--muted:#4c5a65;--accent:#2f6b4f;--soft:#dcede3;
+--sky:#bfe0c4;--mint:#a9dcc6;--lemon:#ece2a8;--coral:#e9c9a7;--amber:#85580a;--amberbg:#f5ead2;--red:#c4321f;
+--well:rgba(20,32,42,.07);--line:rgba(20,32,42,.12);
+--bar-h:80px;--pager-h:48px;--dock-h:72px;--dock-b:0px;--act-gap:20px;--act-h:52px;--gap:10px;--padx:16px;
+--t-label:12.5px;--t-fig:24px;--t-hero:40px;--t-sub:13.5px;--t-dock:13px;--t-date:15px;--tap:44px}
+body.sh.k{--t-label:14px;--t-fig:26px;--t-hero:44px;--t-sub:17px;--t-dock:14px;--t-date:17px;--tap:48px}
+body.sh{background:var(--bg);color:var(--ink);font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;font-weight:500;-webkit-font-smoothing:antialiased;overflow:hidden}
+body.sh a{color:inherit;text-decoration:none}
+.sh-app{position:fixed;inset:0}
+
+/* 1 TOP BAR: title, date, status chip. Fixed height, same on every screen */
+.sh-bar{position:absolute;left:var(--padx);right:var(--padx);top:0;height:var(--bar-h);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sh-title{font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:28px;white-space:nowrap}
+.sh-date{display:block;font-size:var(--t-date);font-weight:500;color:var(--muted);letter-spacing:0;line-height:22px}
+.sh-chip{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap;background:var(--well);color:var(--ink)}
+.sh-chip.sh-watch{background:var(--amberbg);color:var(--amber)}
+.sh-chip.sh-todo{background:var(--soft);color:var(--ink)}
+
+/* 2 PAGER: Corbel segmented control, fixed under the bar, only when there is more than one page */
+.sh-pager{position:absolute;left:var(--padx);top:var(--bar-h);height:50px;display:none;padding:3px;border-radius:999px;background:var(--well)}
+.sh-pager button{min-width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted)}
+.sh-pager button.sh-on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,32,42,.08)}
+.sh-pg3{display:none!important}
+
+/* 3 CONTENT: Corbel tiles only. Hero tile, then a 2-column grid of equal tiles */
+.sh-content{position:absolute;left:var(--padx);right:var(--padx);top:var(--bar-h);bottom:calc(var(--dock-h) + var(--act-gap) + var(--act-h) + 14px);display:flex;flex-direction:column;gap:var(--gap);overflow:hidden}
+.sh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);align-content:start}
+.sh-tile{border-radius:22px;padding:14px 14px 14px;display:flex;flex-direction:column;gap:6px;min-width:0;color:var(--ink)}
+.sh-tile.sh-sky{background:var(--sky)}.sh-tile.sh-mint{background:var(--mint)}.sh-tile.sh-lemon{background:var(--lemon)}.sh-tile.sh-coral{background:var(--coral)}.sh-tile.sh-watch{background:var(--amberbg)}
+.sh-hero{padding:18px 18px 16px;gap:8px}
+.sh-tile.sh-wide{grid-column:1/-1}
+.sh-lab{display:flex;align-items:center;gap:8px;font-size:var(--t-label);font-weight:600;color:rgba(20,32,42,.76);min-height:22px}
+.sh-when{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:rgba(255,255,255,.55);color:var(--ink);font-size:var(--t-label);font-weight:600;white-space:nowrap}
+.sh-watch .sh-when{color:var(--amber)}
+.sh-mid{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 10px}
+.sh-fig{font-size:var(--t-fig);font-weight:600;line-height:1.1;letter-spacing:-.025em;white-space:nowrap}
+.sh-fig.sh-q{white-space:normal;font-style:italic;font-weight:500;letter-spacing:-.01em}
+.sh-hero .sh-fig{font-size:var(--t-hero);color:var(--accent);letter-spacing:-.035em;line-height:1}
+.sh-watch .sh-fig{color:var(--amber)}
+.sh-viz{flex:none;display:block}
+.sh-sub{font-size:var(--t-sub);color:rgba(20,32,42,.76);line-height:1.35;font-weight:500}
+.sh-extra{font-size:var(--t-sub);line-height:1.35;color:var(--ink);font-weight:500}
+.sh-more{margin-top:auto;padding-top:4px}
+.sh-sbtn{display:inline-flex;align-items:center;justify-content:center;height:var(--tap);padding:0 16px;border-radius:999px;background:rgba(255,255,255,.6);box-shadow:inset 0 0 0 1px rgba(20,32,42,.2);font-weight:600;font-size:13.5px;white-space:nowrap}
+body.sh.k .sh-sbtn{font-size:15px}
+
+/* 4 PRIMARY ACTION: one pill, directly above the dock, same place on every screen */
+.sh-act{position:absolute;left:var(--padx);bottom:calc(var(--dock-h) + var(--act-gap));height:var(--act-h);display:inline-flex;align-items:center;padding:0 24px;border-radius:999px;background:var(--accent);color:#fcfcfb;font-weight:600;font-size:16px;white-space:nowrap}
+body.sh.k .sh-act{font-size:17px}
+
+/* 5 DOCK: Corbel dark pill, icons with labels, mint dot on the active item */
+.sh-dock{position:absolute;left:0;right:0;bottom:0;height:calc(var(--dock-h) + env(safe-area-inset-bottom));padding:0 12px env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(4,1fr);background:#fcfcfb;border-top:1px solid var(--line);color:var(--muted)}
+.sh-brand,.sh-who{display:none}
+.sh-dl-short{display:none}
+.sh-dk{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:48px;font-size:var(--t-dock);font-weight:500;white-space:nowrap;color:var(--muted)}
+.sh-dk .sh-ic{display:grid;place-items:center;width:56px;height:32px;border-radius:999px}
+.sh-dk[aria-current]{color:var(--ink);font-weight:600}
+.sh-dk[aria-current] .sh-ic{background:var(--soft)}
+
+@media (max-width:359px){
+ body.sh{--padx:12px}
+ .sh-dock{padding-left:4px;padding-right:4px}
+}
+/* SIDEWAYS PHONES AND DESKTOP: navigation moves to the left; the action moves to the bar's right;
+   the content column is centred to the right of the navigation; hero on top at content height, then the tile grid */
+@media (orientation:landscape) and (min-width:600px){
+ body.sh{--rail:84px;--bar-h:72px;--cols:2;--maxw:1180px;
+  --W:min(var(--maxw), calc(100vw - var(--rail) - 2 * var(--padx)));
+  --L:calc(var(--rail) + var(--padx) + (100vw - var(--rail) - 2 * var(--padx) - var(--W)) / 2)}
+ .sh-bar,.sh-content{left:var(--L);right:auto;width:var(--W)}
+ .sh-bar{justify-content:flex-start}
+ .sh-chip{margin-left:16px}
+ .sh-act{left:auto;right:calc(100vw - var(--L) - var(--W));top:calc((var(--bar-h) - var(--act-h)) / 2);bottom:auto}
+ .sh-pager{left:calc(var(--L) + var(--W) / 2);top:calc((var(--bar-h) - 50px) / 2);transform:translateX(-50%)}
+ .sh-content{top:var(--bar-h)!important;bottom:12px}
+ .sh-grid{grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:1fr}
+ .sh-grid .sh-tile{grid-column:auto!important}
+ /* slim rail: full height, items spread evenly */
+ .sh-dock{left:0;top:0;bottom:0;right:auto;width:var(--rail);height:auto;padding:8px 0;display:flex;flex-direction:column;justify-content:space-evenly;border-top:0;border-right:1px solid var(--line)}
+ .sh-dk{gap:4px;font-size:calc(var(--t-dock) - 1px)}
+}
+@media (orientation:landscape) and (max-height:520px){
+ body.sh{--bar-h:64px;--gap:8px}
+ .sh-tile{padding:11px 12px;gap:4px}
+ .sh-hero{padding:12px 14px;gap:4px}
+}
+/* DESKTOP: a real sidebar */
+@media (orientation:landscape) and (min-width:900px) and (min-height:521px){
+ body.sh{--rail:232px}
+ .sh-dock{justify-content:flex-start;padding:24px 16px 20px;gap:8px}
+ .sh-brand{display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;margin-bottom:16px;font-size:18px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+ .sh-brand svg{color:var(--accent)}
+ .sh-dk{flex-direction:row;justify-content:flex-start;gap:12px;height:44px;min-height:44px;padding:0 12px;border-radius:12px;font-size:15px;font-weight:500}
+ body.sh.k .sh-dk{font-size:17px;height:48px;min-height:48px}
+ .sh-dk .sh-ic{width:20px;height:20px;border-radius:0;background:none!important}
+ .sh-dk svg{width:20px;height:20px}
+ .sh-dk[aria-current]{background:var(--soft)}
+ .sh-who{display:block;margin-top:auto;padding:0 12px;font-size:13px;color:var(--muted)}
+ body.sh.k .sh-who{font-size:15px}
+}
+@media (min-width:1100px) and (min-height:700px){
+ body.sh{--bar-h:104px;--cols:3;--gap:16px;--padx:40px;--t-label:13px;--t-sub:14.5px;--t-fig:30px;--t-hero:56px}
+ body.sh.k{--t-label:15px;--t-sub:17px;--t-fig:32px;--t-hero:60px}
+ .sh-title{font-size:30px;line-height:36px}
+ .sh-content{bottom:28px}
+ .sh-tile{padding:20px 20px 18px;gap:10px}
+ .sh-hero{padding:24px}
+ .sh-dl-long{display:none}.sh-dl-short{display:inline}
+}
+
+
+/* Paging (shell.js): tiles that do not fit go to later pages; the segmented
+   control shows only when there is more than one page. */
+.sh-paged .sh-pager{display:inline-flex}
+.sh-paged .sh-content{top:calc(var(--bar-h) + var(--pager-h))}
+@media (orientation:landscape) and (min-width:600px){ .sh-paged .sh-content{top:var(--bar-h)!important} }
+.sh-tile[data-off]{display:none}
+.sh-act[hidden],.sh-chip[hidden]{display:none}
+button.sh-act,button.sh-sbtn,button.sh-dk{border:0;font:inherit;cursor:pointer}
+button.sh-act{color:#fcfcfb}
+button.sh-sbtn{color:var(--ink)}
+button.sh-dk{background:none}
+.sh-dk svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.sh-tile.sh-tap{cursor:pointer;text-align:left}
+/* A screen whose content is not tiles (forms, lists, the chat) keeps the
+   same bar, action and navigation; its body fills the content area. */
+.sh-content.sh-free{gap:12px}
+.sh-free > *{flex:none}
+.sh-free > .sh-fill{flex:1 1 auto;min-height:0}
+.sh-bar .sh-head{min-width:0;flex:1}
+.sh-back{flex:none;width:44px;height:44px;margin-left:-10px;display:grid;place-items:center;border:0;background:none;color:var(--accent);border-radius:22px;cursor:pointer}
+body.sh.k .sh-back{width:48px;height:48px}
+.sh-back svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sh-bar{justify-content:flex-start}
+.sh-bar > .sh-chip,.sh-bar > .sh-barr{margin-left:auto}
+.sh-barr{display:flex;align-items:center;gap:4px;flex:none}
+.sh-noact .sh-content{bottom:calc(var(--dock-h) + 12px)}
+@media (orientation:landscape) and (min-width:600px){ .sh-noact .sh-content{bottom:12px} .sh-bar > .sh-chip,.sh-bar > .sh-barr{margin-left:16px} }
+/* The action row for screens with more than one action (a link and a
+   button): same place as the single primary action. */
+.sh-actrow{position:absolute;left:var(--padx);right:var(--padx);bottom:calc(var(--dock-h) + var(--act-gap));height:var(--act-h);display:flex;align-items:center;gap:10px}
+.sh-actrow .btn.primary,.sh-actrow [data-primary]{height:var(--act-h);min-height:0;display:inline-flex;align-items:center;gap:8px;padding:0 24px;border-radius:999px;background:var(--accent);color:#fcfcfb;font-weight:600;font-size:16px;border:0;box-shadow:none;white-space:nowrap}
+body.sh.k .sh-actrow .btn.primary{font-size:17px}
+.sh-actrow .btn:not(.primary),.sh-actrow .j-esc{height:var(--tap);display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px rgba(20,32,42,.2);font-weight:600;color:var(--ink);border:0;font-size:15px}
+@media (orientation:landscape) and (min-width:600px){
+  .sh-actrow{left:auto;right:calc(100vw - var(--L) - var(--W));top:calc((var(--bar-h) - var(--act-h)) / 2);bottom:auto;width:auto}
+  .sh-bar{padding-right:min(380px, 45%)}
+}
+.sh-tile.sh-em{background:var(--red);color:#fff}
+.sh-tile.sh-em .sh-lab,.sh-tile.sh-em .sh-sub{color:rgba(255,255,255,.92)}
+.sh-tile.sh-em .sh-fig{color:#fff}
+.sh-tile.sh-em .sh-when{background:rgba(255,255,255,.22);color:#fff}
+.sh-content > .sh-tile,.sh-content > .sh-grid{flex:none}
+.sh-lab{flex-wrap:wrap;row-gap:4px}
+body.sh.k .sh-pager button{min-width:48px;height:48px}
+body.sh.k .sh-pager{height:54px}
+body.sh{--pager-h:58px}
+body.sh.k{--pager-h:62px}
+@media (max-width:359px){ body.sh.k .sh-dk{font-size:12.5px} body.sh .sh-dk .sh-ic{width:48px} }
+.sh-stale{flex:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 14px;border:0;border-radius:16px;background:var(--amberbg);color:var(--amber);font:inherit;font-weight:600;font-size:15px;text-align:left;cursor:pointer}
+/* The pager lives in the bar's markup: under the bar on phones, beside the
+   chip on wide screens, so it can never overlap the title or the chip. */
+.sh-bar .sh-pager{position:absolute;left:0;top:100%}
+@media (orientation:landscape) and (min-width:600px){
+  .sh-bar .sh-head{flex:none}
+  .sh-bar .sh-pager{position:static;transform:none;margin-left:16px}
+}
+
+/* The family app (index.html) keeps its views inside the shell's content
+   area; a tile screen (.rec.sh-tiles) lays out exactly like .sh-content. */
+#app.sh-app{display:block;max-width:none;margin:0;box-shadow:none;height:auto;grid-template-columns:none;grid-template-rows:none}
+#app.sh-app[hidden]{display:none}
+.sh-stage > .view{position:absolute;inset:0;padding:0;display:flex;flex-direction:column;min-height:0}
+.sh-stage > .view[hidden]{display:none}
+.sh-stage .rec.sh-tiles{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--gap);overflow:hidden}
+.sh-stage .rec.sh-tiles > *{flex:none}
+.sh-barr .icon-btn{width:44px;height:44px;display:grid;place-items:center}
+.sh-barr .icon-btn[hidden]{display:none}
+.sh-dk .nav-l{white-space:nowrap}
+a.sh-dk{text-decoration:none}
+.sh-chip.sh-em{background:var(--red);color:#fff}
+.sh-barr .sync{width:44px;min-width:44px;justify-content:center;padding:0}
+.sh-hero .sh-fig{white-space:normal}
+/* The family bar also carries sync, share and settings, so its chip sits
+   under the title on phones and beside it on wider screens. */
+#app .sh-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+#app .sh-head .sh-chip{margin:0;height:24px}
+@media (orientation:landscape) and (min-width:600px){ #app .sh-head{flex-direction:row;align-items:center;gap:16px} }
+/* A deck on a free screen takes the space left, so it pages instead of spilling. */
+.sh-free > [data-deck]{flex:1 1 auto;min-height:0;overflow:hidden}
+.sh-free > :has(> [data-deck]){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.sh-free > :has(> [data-deck]) > [data-deck]{flex:1 1 auto;min-height:0;overflow:hidden}
+
+/* ---------- One component language (Krish, 5 Dec 2026: "Components should
+   always be in the same place"; "100% matching UI"). Older screens' parts
+   take the shell's forms: panels and rows at the tile radius, controls as
+   pills, small icon wells at 12px, selection drawn like the shell pager
+   (surface on a soft well), never green. Green stays for the hero figure,
+   the primary action and the active navigation item (SYSTEM.md rule 10). */
+body.sh .card,body.sh .j-card,body.sh .ev,body.sh .plan-row,body.sh .think-ask,body.sh .bubble,
+body.sh .task,body.sh .qitem,body.sh .j-field,body.sh .choice,body.sh .j-opt,body.sh .mcard,body.sh .pic,body.sh .tl{border-radius:22px}
+body.sh .sheet,body.sh .wn-sheet{border-radius:22px 22px 0 0}
+body.sh .j-ic{border-radius:12px}
+body.sh .btn,body.sh .pill,body.sh .pillbtn,body.sh .toggle,body.sh .ev-kind,body.sh .chip,body.sh .tstat,body.sh .deck-btn,body.sh .micbtn{border-radius:999px}
+body.sh .chipnav{background:var(--well);border-radius:999px;padding:3px;gap:3px}
+body.sh .chipnav button{border-radius:999px;background:transparent;color:var(--muted);box-shadow:none;border:0}
+body.sh .chipnav button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,32,42,.08)}
+body.sh .chipnav button[aria-selected="true"] .count{background:var(--well);color:var(--ink)}
+body.sh .toggle.on{background:var(--ink);border-color:var(--ink)}
+body.sh .sync.ok i{background:var(--accent);box-shadow:none}
+body.sh{--j-dia:#4c5a65}
+/* Same place: the family title keeps its line whether or not a chip shows,
+   and on wide screens the pager sits at the bar's centre, the icons after it. */
+#app .sh-head .sh-chip[hidden]{display:inline-flex;visibility:hidden}
+@media (orientation:landscape) and (min-width:600px){
+ #app .sh-head .sh-chip[hidden]{display:none}
+ .sh-bar .sh-pager{position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;margin:0!important}
+ #app .sh-bar > .sh-barr{position:absolute;left:calc(50% + 90px);margin:0}
+}
+.sh-act:disabled{background:var(--well);color:var(--muted);cursor:default}
+.sh-pager button:disabled{opacity:.45;cursor:default}
+/* The chat's identity row is a panel in the content, not a second header. */
+body.sh .chat-head{background:var(--surface);border-radius:22px;border:0}
+/* Family screens that are not tiles: decks take the space left and page. */
+.sh-stage .rec:not(.sh-tiles){flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.sh-stage .rec:not(.sh-tiles) > *{flex:none}
+.sh-stage .rec:not(.sh-tiles) > [data-deck],.sh-stage .rec:not(.sh-tiles) > :has([data-deck]){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.sh-stage .rec:not(.sh-tiles) > :has([data-deck]) [data-deck]{flex:1 1 auto;min-height:0;overflow:hidden}
+/* Panels: the one surface for words that are not a tile (a write-up, a list).
+   Same radius and padding as a tile, on the surface colour. */
+.sh-panels{display:flex;flex-direction:column;gap:var(--gap)}
+.sh-panel{margin:0;background:var(--surface);border-radius:22px;padding:16px 18px;font-size:16px;line-height:1.45;color:var(--ink);display:flex;flex-direction:column;gap:8px}
+body.sh.k .sh-panel{font-size:18px}
+.sh-panel p{margin:0}
+.sh-panel .sh-when{align-self:flex-start;background:var(--soft)}
+.sh-note{margin:0;font-size:var(--t-sub);color:var(--muted);line-height:1.4}
+/* Cards are panels: borderless, no shadow, like tiles. */
+body.sh .card,body.sh .j-card,body.sh .mcard{border:0;box-shadow:none;background:var(--surface)}
+body.sh .card,body.sh .mcard{padding:16px 18px}
+/* The pager starts at one fixed x on wide screens, whatever its page count. */
+@media (orientation:landscape) and (min-width:600px){
+ .sh-bar .sh-pager{left:calc(50% - 70px)!important;transform:translateY(-50%)!important}
+ #app .sh-bar > .sh-barr{left:calc(50% + 120px)}
+}
+body.sh{--routine:#2f6b4f}
+body.sh .bubble{border-radius:22px}
+body.sh .first{font-size:12px}
+body.sh .cm.me .bubble{border-radius:22px 22px 6px 22px}
+body.sh .cm.bot .bubble{border-radius:22px 22px 22px 6px}
+.sh-pager button svg{display:block}
+.sh-stage .rec:not(.sh-tiles) > .card{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.sh-stage .rec:not(.sh-tiles) > .card > .fit{flex:1 1 auto;min-height:0;overflow:hidden}
+/* The family bar carries one button, settings, with the sync state as a badge. */
+.sh-gear{position:relative}
+.sh-gear .sync{position:absolute;top:8px;right:8px;width:10px;height:10px;min-height:0;padding:0;display:block}
+.sh-gear .sync i{display:block;width:10px;height:10px;border-radius:50%;border:2px solid var(--bg);box-sizing:border-box}
+.sh-stage .row:has(.sh-sbtn){display:flex;gap:10px;flex-wrap:wrap}
+.sh-gear .sync{position:absolute!important;top:7px;right:7px;left:auto;margin:0}
+/* Sideways and desktop: settings sits at the foot of the rail or sidebar. */
+@media (orientation:landscape) and (min-width:600px){
+ #app .sh-bar > .sh-barr{position:fixed;left:calc((var(--rail) - 44px) / 2);right:auto;top:auto;bottom:10px;z-index:2}
+ #app .sh-dock{padding-bottom:58px}
+}
+@media (orientation:landscape) and (min-width:900px) and (min-height:521px){
+ #app .sh-bar > .sh-barr{left:16px;bottom:16px}
+}
+.sh-gear .sync{min-width:0!important;width:10px!important;height:10px!important}
+/* Kimon's own Ask Leffy (the chat in his four tabs): his 48px tap floor. */
+body.as-kimon .cbtn,body.as-kimon #newChat{width:48px;height:48px;min-width:48px;min-height:48px}
+body.as-kimon .spill{min-height:48px}
+body.as-kimon #msg{min-height:48px}
+body.as-kimon #gearBtn{display:none}
+body.as-kimon #shChip{display:none!important}
+body.as-kimon #app .sh-head{display:block}
+
+/* Krish, 6 Dec 2026: "the text size of the labels in the bottom nav bar are
+   too large by 20%". They rendered at 17px (a font:inherit rule beat the
+   --t-dock token), so 13.6px on the bottom bar and the sideways rail, in both
+   apps. The desktop sidebar keeps its size. */
+body.sh .sh-dock .sh-dk{font-size:13.6px}
+@media (orientation:landscape) and (min-width:900px) and (min-height:521px){ body.sh .sh-dock .sh-dk{font-size:17px} }
+/* Add a document: plain panels, the forwarding address large and easy to copy. */
+.j-adddoc{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px 18px}
+.j-adddoc b{font-size:18px}
+.j-adddoc p{margin:0;font-size:17px;line-height:1.4;color:var(--muted)}
+.j-adddoc .j-addr{font-size:19px;font-weight:600;color:var(--ink);user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
+/* Sideways phones: the bar cannot hold the longest title, a five-button pager
+   and the longest action side by side, so the pager sits under the bar as on
+   upright phones. Desktop keeps it in the bar. */
+@media (orientation:landscape) and (min-width:600px) and (max-width:899px),(orientation:landscape) and (min-width:600px) and (max-height:520px){
+ .sh-bar .sh-pager{position:absolute!important;left:0!important;top:100%!important;transform:none!important;margin:0!important}
+ .sh-paged .sh-content{top:calc(var(--bar-h) + var(--pager-h))!important}
+}
+/* Sideways, the results card keeps its actions beside the reading. */
+@media (orientation:landscape) and (min-width:600px){ .sh-stage .rec:not(.sh-tiles) > .card.mcard{flex-direction:row} }
+@media (orientation:landscape) and (min-width:600px){
+ .sh-stage .mcard > .mfoot{flex:none;width:200px;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:8px;border-top:0;border-left:1px solid var(--line);padding:0 0 0 14px}
+ .sh-stage .mcard > .mfoot .pill{width:100%}
+ .sh-stage .mcard > .mfoot .meta{order:3;flex:none;width:100%}
+}
+
+/* ---------- Larger text (Krish, 7 Dec 2026). Android's font size setting
+   zooms the page: at 130% a 390px phone lays out at 300px, at 150% at 260px.
+   Nothing may then spill or cut: words wrap, rows stack, lists page. ---------- */
+.sh-fig{white-space:normal;overflow-wrap:anywhere}
+.sh-sbtn{white-space:normal;height:auto;min-height:var(--tap);padding:8px 16px;text-align:center;line-height:1.2}
+.sh-actrow > *{min-width:0;white-space:normal!important;text-align:center;line-height:1.15}
+.sh-actrow .j-esc{flex:0 1 auto}
+.sh-actrow [data-primary],.sh-actrow .btn.primary,.sh-actrow .j-cta{flex:1 1 auto}
+.thread{overflow-x:hidden}
+body.sh .cm,body.sh .cm .bubble{min-width:0;max-width:100%}
+.j-chart .j-legend{gap:2px 10px}
+@media (max-width:359px){
+ .choices{grid-template-columns:1fr!important}
+ .j-chart{height:auto;min-height:var(--chart)}
+}
+@media (max-width:299px){
+ body.sh .sh-dock .sh-dk{font-size:12px;letter-spacing:-.01em}
+ .sh-dk .sh-ic{width:48px}
+ /* The bar's text keeps its top line whatever wraps under it. */
+ .sh-bar{align-items:flex-start;padding-top:10px}
+ .sh-title{white-space:normal;font-size:20px;line-height:24px}
+ .sh-barr{margin-top:-4px}
+}
+@media (max-width:359px){
+ #checkDeck .card h3{font-size:22px;line-height:1.25}
+ #checkDeck .choice{min-height:48px}
+}
+.j-thinkrow{display:flex;gap:10px}
+@media (max-width:299px){
+ #checkDeck .card .step{display:none}
+ #checkDeck .card h3{font-size:18px;line-height:1.2}
+ #checkDeck .choice{min-height:44px}
+}
+.sh-actrow [data-primary],.sh-actrow .btn.primary,.sh-actrow .j-cta{flex:0 1 auto}
+
+/* One light design, whatever the phone's theme (Krish, 7 Dec 2026: "We
+   should never have these text contrast glitches"). html[data-theme=light]
+   switches off the older dark-mode tokens; "only light" opts out of the
+   browser's automatic darkening. */
+:root{color-scheme:only light}

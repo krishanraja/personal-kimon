@@ -29,7 +29,13 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
   helper (`public/js/leffy.js`). Type, talk, or tap a predicted reply pill.
   Replies stream in as he "talks"; each one carries urgency, what to do, what
   to watch for, questions for the doctor and its sources. Grounded in his
-  live record, the knowledge bank and `knowledge/cac-evidence-corpus.md`.
+  live record, the knowledge bank and `knowledge/cac-evidence-corpus.md`,
+  and he searches the open web for each health question (from Melbourne, at
+  least twice: latest evidence, and local practical details). Under each
+  reply: "Also worth knowing" (up to 3 things nobody asked, hidden when the
+  reply is urgent) and a "Full answer" of up to 400 words. Links show only
+  for pages he actually retrieved; a short block list keeps out known
+  misinformation sites (`lib/ai.js`).
   Every message and reply is logged to the sheet (`Notes`, tag `concern`).
 - **Photo of a test result**: camera or photo library, from Kimon's home,
   the chat, or Results. The photo is shrunk on the phone, read by the model,
@@ -53,6 +59,47 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
 - **Dad tab (family)**: monitor what Kimon logs (alerts first, habits and
   tablets this week, his body check, what he said), send him nudges, and set
   his care plan (daily habits, tablets).
+- **For my doctor (`/me`, Health)**: his home blood pressure, tablets ticked
+  and check-ins on one page, plus the questions worth asking next, each worked
+  out from a gap in his record (`public/js/for-doctor.js`): the angiogram
+  result, a cholesterol re-check against his goal, which kind of care he is
+  getting, his blood pressure since a medicine change, and who reviews him.
+  "I asked this" hides one. Leffy and the family brief use the same list.
+  It also says, in one line, how his blood pressure has held over the month
+  since his last medicine stop or restart (dose changes count, test-only
+  medicines do not); the Saved screen and the family card use the same line.
+- **Letters and results (`/me`, Health)**: every letter and result in his
+  record, newest first, worked out by `documents()` in
+  `public/js/record-model.js`. Rows imported from a letter (ids `doc-...`) are
+  one document, joined to Leffy's read (a `result-read` note); a photo or an
+  emailed document is its read plus the rows it names; anything else is
+  grouped by date and lab. Blood pressure readings stay out (they have their
+  chart); a letter's own line about blood pressure stays in. A document opens
+  on Leffy's read, in pages of whole sentences, then "What the report says"
+  (the rows word for word), "Ask Leffy about this" (his chat opens with the
+  question asked in his own words) and "Share with my doctor". When someone
+  else files a document Leffy read, Today shows "New in your record" once, in
+  the week strip's place, until he opens it or closes it on that phone
+  (`newDocument`, last 60 days; what he saved himself he has already seen).
+- **A copy that is out of date says so**: when his record has not loaded and
+  the copy on the phone is more than a day old, Today and Health show "Last
+  updated <date> · tap to refresh" in place of the eyebrow; a tap asks again.
+  If it still fails, one `load-failed` note is written with the kind of error
+  only (`timeout`, `network`, `http-502`...), once per failure. Those notes
+  are the app's, never counted as his entries or shown in his history.
+- **Worked out, never stored**: his cholesterol goal comes from the newest
+  result or letter that states one (else 2.0), and the LDL card says whether
+  the last test came before his cholesterol tablet started or went up. A past
+  appointment reads as not booked, and a condition still marked "under
+  investigation" is shown with the test that has since answered it
+  (`public/js/metrics.js`, `public/js/for-doctor.js`).
+- **One quick question a day** (`public/js/quick-checks.js`), each worked out
+  from his record and each answer saved as a `quick-check` note: the
+  appointment result, a cholesterol re-check while his last LDL is stale, the
+  month he started a cholesterol tablet, muscle aches for about 4 weeks after
+  its dose goes up, and when he next sees the heart doctor when nothing is
+  booked. In a week with no check-in, the weekly check-in takes the quick
+  question's place on Today ("Not today" brings the question back).
 - **Kimon's own app (`/me`)**: big text. One small thing a day from the care
   plan, tick tablets, log a symptom any time (red flags show "Call 000"), a
   weekly 5-question body check designed for honest answers, "Tell the family"
@@ -101,6 +148,24 @@ npm test                                             # unit tests
 node scripts/simulate.mjs                            # a month of Kimon + family use, checked row by row
 MOCK_SHEET=1 MOCK_AI=1 node scripts/dev-server.mjs   # app on :3000, passcode "local"
 ```
+
+**What's new (Kimon's app):** any change Kimon would notice adds one item,
+with a new id, to `WHATS_NEW` in `public/js/whats-new.js`. He sees it once
+per person, not per phone: it comes up after the loading screen, only once
+his record has answered, and counts as seen the moment it shows. The ids he
+has seen are kept in his record (`Profile`, key `app_whats_new_seen`), so a
+second phone, the home-screen app or a reload never shows it again. Profile
+keys starting `app_` are the app's bookkeeping: they never reach Leffy,
+never count toward the North Star, never show as "seen" on Monitor.
+Invisible fixes add nothing. Someone who has never used the app never sees
+it.
+
+**Loading screen (both apps):** each page opens on the heart, "Beside" and
+"Getting the latest" (`public/js/splash.js`), until the record has come
+from the server. With a copy on the phone it waits 8 seconds at most, then
+the copy shows with its "saved copy" line while the load carries on. A page
+this tab loaded fresh in the last 5 minutes opens without it, so moving
+between Kimon's app and his Ask Leffy never flashes it.
 
 `MOCK_SHEET=1` runs the real `apps-script/Code.gs` against an in-memory sheet
 (`scripts/gas-emulator.mjs`), with Google Sheets' own typing of dates and

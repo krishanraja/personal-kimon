@@ -1,12 +1,21 @@
 import { CONTACTS } from '/js/triage.js';
+import { fitScreen, wireDecks } from '/js/fit.js';
+import { newOpId } from '/js/outbox.js';
+import { currentMeds, medLine } from '/js/meds-model.js';
 import { mountRecord, refreshRecord, recordHome, openSheet } from '/js/record.js';
-import { extract, resultCards, situation, fmtDate, STAGES } from '/js/metrics.js';
+import { extract, resultCards, situation, fmtDate, STAGES, ldlContext } from '/js/metrics.js';
 import { plainTask } from '/js/record-model.js';
+import { takeAsk } from '/js/handoff.js';
 import { mountDad, refreshDad, dadHome } from '/js/dad.js';
 import { resultsText } from '/js/speech.js';
 import { canRecord, startRecording, transcribeBlob } from '/js/recorder.js';
 import { mountChat, refreshChat, sendToChat, checkPending, stopSpeaking, photoToChat, showChat } from '/js/chat.js';
+import { startSplash, hideSplash, within, markFresh, warm, WAIT_WITH_COPY } from '/js/splash.js';
 import { person, matchPerson, CALL_OPTIONS } from '/js/people.js';
+import { doctorSummary, summaryLines, nextQuestions, appointment, apptLine } from '/js/for-doctor.js';
+import { setFrame } from '/js/frame.js';
+import { keepFresh, calm } from '/js/fresh.js';
+import { ICONS, paginate, pagerHtml, wirePager } from '/js/shell.js';
 
 /* ---------------- tiny helpers ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -54,6 +63,7 @@ async function loadCanon() {
   try {
     canon = await api('/api/canon', { timeout: 14000 });
     store.set('canon', canon);
+    markFresh('fam');
     setSync('ok', 'Up to date');
     refreshRecord(); refreshDad(); refreshChat();
     if (!checkTouched) buildCheck();
@@ -64,12 +74,14 @@ async function loadCanon() {
 }
 
 async function save(action, payload) {
+  // One opId per action, repeated on retry, so the sheet never writes it twice.
+  const opId = newOpId();
   try {
-    const out = await api('/api/write', { method: 'POST', body: { action, payload, by: who() } });
+    const out = await api('/api/write', { method: 'POST', body: { action, payload, by: who(), opId } });
     return { ok: true, out };
   } catch (e) {
     if (e.status === 401) return { ok: false };
-    const q = store.get('queue', []); q.push({ action, payload, by: who(), ts: Date.now() }); store.set('queue', q);
+    const q = store.get('queue', []); q.push({ action, payload, by: who(), opId, ts: Date.now() }); store.set('queue', q);
     setSync('warn', `${q.length} waiting to save`);
     return { ok: false, queued: true };
   }
@@ -86,10 +98,12 @@ async function flushQueue() {
   if (!left.length) toast('Saved everything that was waiting');
 }
 addEventListener('online', () => flushQueue().then(loadCanon));
-$('#sync').addEventListener('click', () => flushQueue().then(loadCanon));
+// The sync badge sits on the settings button: opening settings also syncs.
+$('#gearBtn').addEventListener('click', () => flushQueue().then(loadCanon));
 
 /* ---------------- login / boot ---------------- */
 function showLogin() {
+  hideSplash();
   $('#app').hidden = true; $('#login').hidden = false;
   $('#loginCode').hidden = false; $('#loginWho').hidden = true;
   setTimeout(() => $('#code').focus(), 50);
@@ -165,6 +179,7 @@ $('#whoName').addEventListener('submit', async e => {
 });
 
 async function boot() {
+  startSplash();
   try {
     const r = await fetch('/api/session', { credentials: 'same-origin', signal: AbortSignal.timeout(10000) });
     if (r.status === 401) return showLogin();
@@ -180,23 +195,55 @@ async function boot() {
   document.body.classList.toggle('as-kimon', isKimon());
   $('#homeBtn').hidden = !isKimon();
   // Labels speak the way this person does: "Ask Dad", "Ask Kim".
-  $('[data-go="check"] span').textContent = isKimon() ? 'Check-in' : `Ask ${me().him}`;
+  $('[data-go="check"] .nav-l').textContent = isKimon() ? 'Check-in' : `Ask ${me().him}`;
   $('#login').hidden = true; $('#app').hidden = false;
   buildCheck(); buildRecord(); buildDad(); buildChat();
-  await flushQueue();
-  loadCanon();
+  // Kimon's "Ask Leffy" tab: open straight on the chat with his own four tabs.
+  // A question he chose comes from this tab's sessionStorage, read once;
+  // never from the address, so no link can ask Leffy anything in his name.
+  if (isKimon() && new URLSearchParams(location.search).has('leffy')) kimonLeffy(takeAsk(sessionStorage));
+  // The loading screen stays until the record has come from the server (at
+  // most WAIT_WITH_COPY with a copy on this phone; none when opened warm).
+  const loading = flushQueue().then(loadCanon);
+  if (!warm()) await within(loading, canon ? WAIT_WITH_COPY : 20000);
+  hideSplash();
   checkPending();
 }
 
+// ask: a question he chose in his own app (a letter's "Ask Leffy about
+// this"), handed over in sessionStorage (handoff.js) and asked once.
+function kimonLeffy(ask = '') {
+  const ico = { today: ICONS.today, health: ICONS.health, meds: ICONS.meds };
+  const dock = document.querySelector('.sh-dock');
+  dock.querySelectorAll('.sh-dk').forEach(b => b.remove());
+  dock.querySelector('.sh-brand').insertAdjacentHTML('afterend', [['today', 'Today'], ['health', 'Health'], ['meds', 'Medicines']].map(([k, l]) => `<a class="sh-dk" href="/me?tab=${k}"><span class="sh-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg></span><span class="nav-l">${l}</span></a>`).join('')
+    + `<button type="button" class="sh-dk" data-go="ask" aria-current="page"><span class="sh-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.leffy}</svg></span><span class="nav-l">Ask Leffy</span></button>`);
+  document.body.classList.add('k');
+  $('#shWho').textContent = 'Kimon';
+  // His app puts the date under every title: so does his Ask Leffy.
+  const day = o => new Date().toLocaleDateString('en-AU', { ...o, timeZone: 'Australia/Melbourne' });
+  $('#shTitle').insertAdjacentHTML('afterend', `<span class="sh-date"><span class="sh-dl-long">${day({ weekday: 'long', day: 'numeric', month: 'short' })}</span><span class="sh-dl-short">${day({ day: 'numeric', month: 'short' })}</span></span>`);
+  $('#homeBtn').hidden = true;
+  go('ask');
+  if (ask) sendToChat(String(ask).slice(0, 600));
+}
+
 /* ---------------- tabs ---------------- */
-document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => {
+// One listener on the dock, so Kimon's rebuilt dock (kimonLeffy) works too.
+document.querySelector('.sh-dock').addEventListener('click', e => {
+  const b = e.target.closest('button.sh-dk[data-go]'); if (!b) return;
   if (b.dataset.go === 'record' && b.hasAttribute('aria-current')) recordHome();
   if (b.dataset.go === 'dad' && b.hasAttribute('aria-current')) dadHome();
   go(b.dataset.go);
-}));
+});
+// The bar for screens that do not set their own (the call check-in, the chat).
+const TITLES = { record: 'His record', dad: 'Monitor', ask: 'Ask Leffy' };
 function go(name) {
   document.querySelectorAll('.view').forEach(v => { v.hidden = v.dataset.view !== name; });
-  document.querySelectorAll('.nav-btn').forEach(b => { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('.sh-dk[data-go]').forEach(b => { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const app = $('#app'); app.classList.remove('sh-paged'); app.querySelector('.sh-pager').innerHTML = '';
+  setFrame({ title: name === 'check' ? (isKimon() ? 'Check-in' : `Ask ${me().him}`) : TITLES[name] || '' });
+  if (name === 'record') refreshRecord(); else if (name === 'dad') refreshDad(); else if (name === 'check') $('#checkDeck').__render?.();
   if (name !== 'ask') stopSpeaking(); else showChat();
   requestAnimationFrame(fitAll);
 }
@@ -208,23 +255,27 @@ const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
 
 function deck(el, cards, { onDone, start = 0, doneIcon = CHECK } = {}) {
   let i = start, dir = 1;
+  // In the shell: Next is the screen's one action, Back sits in the bar, and
+  // the cards are the shell's pager (SYSTEM.md rules 1, 3 and 4).
   function render() {
     const c = cards[i];
     el.innerHTML = `
       <article class="card ${c.cls || ''} ${dir < 0 ? 'back-anim' : ''}" aria-roledescription="card" aria-label="${i + 1} of ${cards.length}">
         <div class="fit">${c.html}</div>
-      </article>
-      <div class="deck-foot">
-        <button class="nav-arrow" data-prev aria-label="Previous" ${i === 0 ? 'disabled' : ''}>${ARROW_L}</button>
-        <div class="dots" aria-hidden="true">${cards.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
-        <button class="nav-arrow primary" data-next aria-label="${i === cards.length - 1 ? 'Done' : 'Next'}" ${c.lockNext ? 'disabled' : ''}>${i === cards.length - 1 ? doneIcon : ARROW_R}</button>
-      </div>`;
-    if (c.hideFoot) el.querySelector('.deck-foot').style.visibility = 'hidden';
-    el.querySelector('[data-prev]').onclick = () => move(-1);
-    el.querySelector('[data-next]').onclick = () => move(1);
+      </article>`;
+    setFrame({ el, title: $('#shTitle').textContent, back: i > 0 ? () => move(-1) : null, act: c.hideFoot ? null : { label: i === cards.length - 1 ? 'Done' : 'Next', onClick: () => move(1), disabled: !!c.lockNext } });
+    const pg = $('#app .sh-pager');
+    if (pg && cards.length > 1 && !el.closest('.view')?.hidden) {
+      $('#app').classList.add('sh-paged');
+      pg.innerHTML = pagerHtml(cards.length, i, 'Card');
+      // Only cards already reached can be opened from the pager.
+      pg.querySelectorAll('[data-pg]').forEach(b => { if (+b.dataset.pg > i) b.disabled = true; });
+      wirePager(pg, k => { if (k <= i) { dir = k > i ? 1 : -1; i = k; render(); } });
+    }
     c.mount?.(el.querySelector('.card'), api_);
     fit(el.querySelector('.fit'));
   }
+  el.__render = () => render();
   function move(d) {
     if (d > 0 && i === cards.length - 1) return onDone?.();
     i = Math.max(0, Math.min(cards.length - 1, i + d)); dir = d; render();
@@ -236,22 +287,30 @@ function deck(el, cards, { onDone, start = 0, doneIcon = CHECK } = {}) {
     if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null;
     if (Math.abs(dx) > 60 && !(dx < 0 && cards[i].lockNext)) move(dx < 0 ? 1 : -1);
   };
-  const api_ = { next: () => move(1), unlock: () => { cards[i].lockNext = false; el.querySelector('[data-next]').disabled = false; }, go: k => { dir = k > i ? 1 : -1; i = k; render(); } };
+  const api_ = { next: () => move(1), unlock: () => { cards[i].lockNext = false; $('#shAct').disabled = false; }, go: k => { dir = k > i ? 1 : -1; i = k; render(); } };
   render();
   return api_;
 }
 
-// Shrink text until the card fits. No scrollbars, ever.
+// Text never shrinks to fit. A card that is too tall drops its secondary
+// lines (.drop) last first, then the screen pages and sheds (fit.js).
 function fit(box) {
   if (!box || !box.isConnected || !box.clientHeight) return;
-  let fs = 19; box.style.setProperty('--fs', fs + 'px');
-  while (box.scrollHeight > box.clientHeight + 1 && fs > 12.5) { fs -= .5; box.style.setProperty('--fs', fs + 'px'); }
-  // Still too tall at the smallest readable size: drop secondary lines, last first.
+  box.style.setProperty('--fs', '18px');
   const drops = [...box.querySelectorAll('.drop')];
+  drops.forEach(d => { d.hidden = false; });
   while (box.scrollHeight > box.clientHeight + 1 && drops.length) drops.pop().hidden = true;
 }
-function fitAll() { document.querySelectorAll('.view:not([hidden]) .fit').forEach(fit); }
+function fitAll() {
+  document.querySelectorAll('.view:not([hidden]) .fit').forEach(fit);
+  document.querySelectorAll('.view:not([hidden])').forEach(v => { const t = v.querySelector('.rec.sh-tiles'); if (t) paginate(t, +($('#app').dataset.page || 0), t); else fitScreen(v); });
+}
 addEventListener('resize', () => requestAnimationFrame(fitAll));
+// Reload onto a newer live version only on His record or Monitor at their
+// home tiles, with nothing typed and no sheet open: never mid check-in,
+// mid chat or mid form.
+keepFresh({ safe: () => !!document.querySelector('.view:not([hidden]) .rec.sh-tiles') && calm() && !$('#login:not([hidden])') });
+wireDecks();
 
 /* ---------------- voice: shared dictation for text boxes ---------------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -300,10 +359,21 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // Keep the chat composer above the keyboard: iOS does not resize the page.
 if (window.visualViewport) {
   const vv = window.visualViewport, rootEl = document.documentElement;
+  // Android resizes the page with the keyboard, iOS does not: compare with the
+  // tallest the screen has been in this orientation, not just innerHeight.
+  let tall = innerHeight, wide = innerWidth;
   const onVV = () => {
+    if (innerWidth !== wide) { wide = innerWidth; tall = vv.height; }
+    tall = Math.max(tall, innerHeight, vv.height);
     rootEl.style.setProperty('--app-h', vv.height + 'px');
-    document.body.classList.toggle('kb', innerHeight - vv.height > 140);
+    document.body.classList.toggle('kb', tall - vv.height > 140);
     if (vv.offsetTop) window.scrollTo(0, 0);
+    // Whatever field is in use, keep it and the button after it in view.
+    const f = document.activeElement;
+    if (f && /INPUT|TEXTAREA/.test(f.tagName)) {
+      const next = f.form?.querySelector('[type="submit"]') || f;
+      requestAnimationFrame(() => next.scrollIntoView({ block: 'nearest' }));
+    }
   };
   vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV); onVV();
 }
@@ -400,7 +470,7 @@ function buildDad() {
 function buildRecord() {
   mountRecord($('#rec'), {
     canon: () => canon, session: () => session, save, toast, fit, listen, me,
-    openAsk, addPhoto: () => { go('ask'); photoToChat(); },
+    openAsk, shareBrief: () => shareBrief(), addPhoto: () => { go('ask'); photoToChat(); },
     onTasksChanged: () => { store.set('canon', canon); if (!checkTouched) buildCheck(); },
   });
 }
@@ -410,22 +480,32 @@ function briefText() {
   const m = extract(c.testResults);
   const L = ['SUMMARY FOR HIS DOCTOR (prepared by family from his reports and our notes)',
     `Prepared ${fmtDate(new Date().toISOString(), { year: true })}`, ''];
-  const sit = situation({ m, medications: c.medications, notes: c.notes });
+  const ldl = ldlContext(c, m);
+  const sit = situation({ m, medications: c.medications, notes: c.notes, ldl });
   if (sit) L.push(sit, '');
   if (p.age) L.push(`Age ${p.age}${p.sex ? ', ' + p.sex : ''}`);
-  L.push(`Where things are: ${p.pathway_stage || 'Referred to cardiology (unconfirmed)'}. ${p.next_appointment ? 'Cardiology appointment ' + fmtDate(p.next_appointment, { year: true }) + '.' : 'No cardiology appointment date yet.'}`);
-  const rc = resultCards(m);
+  L.push(`Where things are: ${p.pathway_stage || 'Referred to cardiology (unconfirmed)'}. ${apptLine(appointment(c))}`);
+  const rc = resultCards(m, { ldl });
   if (rc.length) {
     L.push('', 'KEY RESULTS');
     for (const r of rc) {
       if (r.missing) { L.push(`- ${r.def.label}: not measured`); continue; }
       let line = `- ${r.def.label}: ${r.value}${r.def.unit ? ' ' + r.def.unit : ''} (${r.verdict.toLowerCase()}), ${fmtDate(r.hit.date, { year: true })}`;
       if (r.key === 'cac' && r.hit.vessels) line += `. ${Object.entries(r.hit.vessels).map(([k, v]) => `${k} ${v}`).join(', ')}${r.hit.percentile ? `; ${r.hit.percentile} percentile` : ''}`;
-      if (r.key === 'ldl') line += `. Total ${m.total?.value ?? '?'}, non-HDL ${m.nonhdl?.value ?? '?'}, trig ${m.trig?.value ?? '?'}, HDL ${m.hdl?.value ?? '?'}`;
+      if (r.key === 'ldl') line += `. Goal under ${ldl.target}. Total ${m.total?.value ?? '?'}, non-HDL ${m.nonhdl?.value ?? '?'}, trig ${m.trig?.value ?? '?'}, HDL ${m.hdl?.value ?? '?'}`;
       L.push(line);
     }
   }
-  L.push('', 'MEDICATIONS'); (c.medications || []).length ? c.medications.forEach(x => L.push(`- ${x.name} ${x.dose} ${x.frequency} (${x.status})`)) : L.push('- none recorded');
+  // What he records himself, and the questions his record says to ask next.
+  // Medicines and the appointment have their own lines in this brief.
+  const sum = doctorSummary(c);
+  const own = summaryLines(sum).filter(l => !/^Medicines:/.test(l) && l !== apptLine(sum.appt));
+  if (own.length) { L.push('', 'FROM HIS OWN RECORDS'); own.forEach(l => L.push(`- ${l}`)); }
+  const meds = currentMeds(c);
+  L.push('', 'MEDICATIONS');
+  meds.current.length ? meds.current.forEach(x => L.push(`- ${medLine(x)}`)) : L.push('- none confirmed');
+  meds.unconfirmed.forEach(x => L.push(`- ${medLine(x)} (not confirmed yet)`));
+  meds.stopped.forEach(x => L.push(`- ${medLine(x)} (stopped)`));
   const notes = (c.notes || []).filter(n => n.by !== 'claude-test');
   const sym = notes.filter(n => /symptom|found-out/i.test(n.tag)).slice(-6);
   if (sym.length) { L.push('', 'WHAT HE HAS TOLD US'); sym.forEach(n => L.push(`- ${fmtDate(n.tsUTC)}: ${String(n.text).replace(/^FOUND OUT[^:]*:\s*/i, '')}`)); }
@@ -436,7 +516,11 @@ function briefText() {
   const qs = c.questions || [];
   const ans = qs.filter(q => q.status === 'answered');
   if (ans.length) { L.push('', 'ANSWERS SO FAR'); ans.forEach(q => L.push(`- ${q.question} ${q.answer}`)); }
-  const q = qs.filter(x => x.status !== 'answered').sort((a, b) => (+a.priority || 9) - (+b.priority || 9));
+  const next = nextQuestions(c);
+  // A family question his own list already asks is not repeated.
+  const covered = new Set(next.flatMap(x => x.covers || []));
+  const q = qs.filter(x => x.status !== 'answered' && !covered.has(x.id)).sort((a, b) => (+a.priority || 9) - (+b.priority || 9));
+  if (next.length) { L.push('', 'QUESTIONS HE IS BRINGING (from gaps in his record)'); next.forEach((x, n) => L.push(`${n + 1}. ${x.ask}`)); }
   if (q.length) { L.push('', 'OUR QUESTIONS'); q.forEach((x, n) => L.push(`${n + 1}. ${x.question}`)); }
   return L.join('\n');
 }
@@ -448,7 +532,6 @@ async function shareBrief() {
   } catch (e) { if (e.name !== 'AbortError') toast('Could not copy on this browser'); }
 }
 
-$('#shareBtn').addEventListener('click', shareBrief);
 $('#gearBtn').addEventListener('click', () => settingsSheet());
 function settingsSheet() {
   const m = me(), listed = store.get('people', []).some(p => !p.patient && p.name === m.name);

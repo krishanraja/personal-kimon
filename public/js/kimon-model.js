@@ -2,8 +2,10 @@
 // logs are Notes (append-only, tagged, with a JSON DATA line); the care plan
 // is one Profile value. Pure functions, no DOM; unit tested.
 import { triage } from './triage.js';
+import { bpInsight } from './metrics.js';
 
 export const TAGS = {
+  removed: 'removed',
   symptom: 'symptom-log', check: 'body-check', habit: 'habit', meds: 'meds-taken',
   talk: 'kimon-says', nudge: 'nudge', seen: 'nudge-seen',
 };
@@ -68,6 +70,19 @@ export function noteData(n) {
 }
 export function noteSummary(n) { return String(n.text || '').split('\nDATA: ')[0].split('\nRID: ')[0]; }
 
+// Days he takes tablets: the day a tick was saved, plus any earlier days he
+// confirmed afterwards (DATA.days). Used by every tablets count.
+export function tabletDays(notes = [], by = null) {
+  const out = new Set();
+  for (const n of notes) {
+    if (n.tag !== TAGS.meds || (by && n.by !== by)) continue;
+    const d = noteData(n);
+    if (Array.isArray(d?.days) && d.days.length) d.days.forEach(x => out.add(String(x)));
+    else out.add(melbDay(n.tsUTC));
+  }
+  return out;
+}
+
 // Urgency for a symptom log: the shared red-flag rules plus the structured fields.
 export function symptomLevel(log) {
   const s = SYMPTOMS.find(x => x.id === log.symptom);
@@ -93,19 +108,30 @@ const LEVEL_RANK = { routine: 0, soon: 1, urgent: 2, emergency: 3 };
 
 // What the family monitor shows: alerts, this week's logs, habits kept.
 export function monitor(canon, now = new Date()) {
-  const notes = (canon.notes || []).filter(n => n.by !== 'claude-test');
+  // Notes the app writes by itself (a record that would not load) are not
+  // something he did: they never count as him being seen.
+  const notes = (canon.notes || []).filter(n => n.by !== 'claude-test' && !APP_TAGS.includes(n.tag));
   const weekAgo = now.getTime() - 7 * 86400000;
   const recent = notes.filter(n => new Date(n.tsUTC).getTime() >= weekAgo);
   const logs = recent.filter(n => n.tag === TAGS.symptom).map(n => ({ ts: n.tsUTC, ...noteData(n), summary: noteSummary(n) }));
   const checks = notes.filter(n => n.tag === TAGS.check).map(n => ({ ts: n.tsUTC, ...noteData(n), summary: noteSummary(n) }));
   const lastCheck = checks.pop() || null;
   const habitDays = new Set(recent.filter(n => n.tag === TAGS.habit && noteData(n)?.done).map(n => melbDay(n.tsUTC)));
-  const medsDays = new Set(recent.filter(n => n.tag === TAGS.meds).map(n => melbDay(n.tsUTC)));
-  const said = recent.filter(n => n.tag === TAGS.talk).map(n => ({ ts: n.tsUTC, text: noteSummary(n).replace(/^KIMON SAYS:\s*/i, '') }));
+  const weekDays = new Set([...Array(7)].map((_, i) => melbDay(now.getTime() - i * 86400000)));
+  const medsDays = new Set([...tabletDays(notes)].filter(d => weekDays.has(d)));
+  // What he said, and his one-tap answers to quick questions.
+  const said = recent.filter(n => n.tag === TAGS.talk || n.tag === 'quick-check' || n.tag === 'doctor-asked' || n.tag === 'result-read').map(n => ({ ts: n.tsUTC, text: noteSummary(n).replace(/^(KIMON SAYS|QUICK CHECK):\s*/i, '') }));
   const alerts = [...logs.filter(l => LEVEL_RANK[l.level] >= 2).map(l => ({ ts: l.ts, level: l.level, text: l.summary }))];
   if (lastCheck && new Date(lastCheck.ts).getTime() >= weekAgo && LEVEL_RANK[lastCheck.level] >= 2) alerts.push({ ts: lastCheck.ts, level: lastCheck.level, text: lastCheck.summary });
-  const lastSeen = notes.filter(n => n.by === 'Kimon').map(n => n.tsUTC).sort().pop() || '';
+  // Last time he added anything: notes, readings, check-ins or list changes.
+  const lastSeen = [
+    ...notes.filter(n => n.by === 'Kimon').map(n => n.tsUTC),
+    ...(canon.testResults || []).filter(r => r.source === 'Kimon' && r.measuredAt).map(r => new Date(r.measuredAt).toISOString()),
+    ...(canon.checkins || []).filter(c => c.by === 'Kimon').map(c => c.tsUTC),
+    ...(canon.changelog || []).filter(c => c.by === 'Kimon' && !isAppChange(c)).map(c => c.ts),
+  ].filter(Boolean).sort().pop() || '';
   return {
+    bp: bpInsight(canon, now),
     alerts: alerts.sort((a, b) => String(b.ts).localeCompare(String(a.ts))),
     logs: logs.reverse(), lastCheck, checkDue: !lastCheck || new Date(lastCheck.ts).getTime() < weekAgo,
     habitDays: habitDays.size, medsDays: medsDays.size, said: said.reverse(), lastSeen,
@@ -118,4 +144,89 @@ export function pendingNudge(canon) {
   const lastSeen = notes.filter(n => n.tag === TAGS.seen).map(n => n.tsUTC).sort().pop() || '';
   const n = notes.filter(x => x.tag === TAGS.nudge && x.tsUTC > lastSeen).pop();
   return n ? { ts: n.tsUTC, from: n.by, text: noteSummary(n).replace(/^NUDGE:\s*/i, '') } : null;
+}
+
+// The North Star number: things Kimon added himself in one week, counted from
+// rows the server attributed to him. Test rows and repeat sends are already
+// excluded (the server refuses a repeated opId). Also returns how many
+// different days he was active, so a burst on one day is visible as such.
+// Notes the app writes by itself from his phone, never something he added.
+export const LOAD_FAILED = 'load-failed';
+export const APP_TAGS = [LOAD_FAILED];
+// The app's own bookkeeping in his profile (keys starting "app_", such as
+// what he has seen in What's new): never his entry, never "last added".
+export const isAppChange = c => c.tab === 'Profile' && /^app_/.test(String(c.key));
+// When his record would not load even after he asked again: one note with the
+// kind of error only (timeout, offline, http-502...), never any text, so the
+// next check-up has evidence instead of a guess.
+export function loadFailedNote(kind) {
+  const k = /^[a-z0-9-]{1,24}$/.test(String(kind || '')) ? String(kind) : 'other';
+  return { tag: LOAD_FAILED, text: noteText('LOAD FAILED', { kind: k }) };
+}
+// Once per failure: one note per saved copy and kind of error. prevKey is
+// the key of the last note written on this phone; note is null when this
+// failure was already noted.
+export function loadFailure(prevKey, loadedAt, kind) {
+  const n = loadFailedNote(kind);
+  const key = `${loadedAt || 'none'}|${noteData(n).kind}`;
+  return { key, note: key === prevKey ? null : n };
+}
+// The copy on this phone is stale when the server has not answered this
+// session and the copy is more than a day old.
+// The family's "latest update": the newest note or check-in, leaving out
+// notes the app wrote by itself.
+export function latestUpdate(canon = {}) {
+  return [...(canon.notes || []).filter(n => !APP_TAGS.includes(n.tag)).map(n => n.tsUTC), ...(canon.checkins || []).map(c => c.tsUTC)].filter(Boolean).sort().pop();
+}
+export function staleCopy({ fresh, loadedAt }, now = new Date()) {
+  if (fresh || !loadedAt) return false;
+  const t = new Date(loadedAt).getTime();
+  return !isNaN(t) && now.getTime() - t > 86400000;
+}
+
+export function weeklyKimonEntries(canon = {}, weekStart = new Date(Date.now() - 7 * 86400000)) {
+  const from = new Date(weekStart).getTime(), to = from + 7 * 86400000;
+  const inWeek = ts => { const t = new Date(ts).getTime(); return t >= from && t < to; };
+  const items = [];
+  // The app's own notes (a record that would not load) are not his entries.
+  for (const n of canon.notes || []) if (n.by === 'Kimon' && inWeek(n.tsUTC) && !APP_TAGS.includes(n.tag)) items.push({ kind: 'note:' + n.tag, ts: n.tsUTC });
+  for (const c of canon.checkins || []) if (c.by === 'Kimon' && inWeek(c.tsUTC)) items.push({ kind: 'checkin', ts: c.tsUTC });
+  for (const r of canon.testResults || []) {
+    const ts = r.measuredAt || r.date;
+    if (r.source === 'Kimon' && inWeek(ts)) items.push({ kind: r.result === 'retracted' ? 'reading-retracted' : 'result', ts });
+  }
+  // Anything else he changed himself: medicines, answers, gaps, his profile.
+  // One save can log two rows (a status and an answer): count it once.
+  const seen = new Set();
+  for (const c of canon.changelog || []) {
+    if (c.by !== 'Kimon' || !inWeek(c.ts) || isAppChange(c)) continue;
+    const k = `${c.tab}|${String(c.key).split('.')[0]}|${String(c.ts).slice(0, 16)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    items.push({ kind: c.tab === 'Medications' ? 'medicine' : 'record:' + c.tab, ts: c.ts });
+  }
+  return { count: items.length, activeDays: new Set(items.map(i => melbDay(i.ts))).size, byKind: items.reduce((o, i) => ((o[i.kind] = (o[i.kind] || 0) + 1), o), {}) };
+}
+
+// Removing a mistaken entry: the sheet stays append-only. A "removed" note
+// points at the entry's timestamp and tag; liveNotes() hides both. Only
+// symptom logs and body checks can be removed this way.
+export const REMOVABLE = ['symptom-log', 'body-check'];
+export function removalNote(n) {
+  const nid = n.nid || noteData(n)?.nid;
+  return { tag: 'removed', text: noteText('REMOVED: entered by mistake', { tag: n.tag, ...(nid ? { nid } : { removes: n.tsUTC }) }) };
+}
+export function liveNotes(notes = []) {
+  const gone = new Set();
+  for (const n of notes) {
+    if (n.tag !== 'removed') continue;
+    const d = noteData(n);
+    if (d && REMOVABLE.includes(d.tag)) gone.add(d.nid ? `id|${d.nid}` : `${d.tag}|${d.removes}`);
+  }
+  return notes.filter(n => {
+    if (n.tag === 'removed') return false;
+    if (!REMOVABLE.includes(n.tag)) return true;
+    const nid = noteData(n)?.nid;
+    return !gone.has(`${n.tag}|${n.tsUTC}`) && !(nid && gone.has(`id|${nid}`));
+  });
 }

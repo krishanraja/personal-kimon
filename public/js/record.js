@@ -12,6 +12,7 @@ import { spark, ring, minibars } from './viz.js';
 import { fitScreen } from './fit.js';
 import { setFrame } from './frame.js';
 import { tile, paginate } from './shell.js';
+import { dadsWeek, weekLines, shortQuote } from './week-model.js';
 import { wells, pairWells, inkSpark } from './viz.js';
 
 let ctx, root, view = 'home', resultIdx = 0, todoGroup = null, qPage = 0, hPage = 0;
@@ -92,10 +93,24 @@ function home(canon) {
   const sf = since?.facts;
   // The hero: what has changed since cardiology last saw him; before that
   // exists, where things are on his pathway.
-  const hero = sf && sf.avg
-    ? tile({ hero: true, tone: 'coral', label: 'Next visit', when: `Since ${fmtDate(sf.contact.day)}`, fig: String(sf.avg), viz: sf.pre ? pairWells(sf.pre, sf.avg) : '', sub: sf.pre ? `top number average, was ${sf.pre}` : 'top number average', extra: sf.rest?.length ? cap(sf.rest.join('; ')) + '.' : '', tap: 'data-stage aria-label="Where things are"' })
-    : tile({ hero: true, tone: 'coral', label: 'Where things are', fig: STAGES[st.i], sub: apptLine, tap: 'data-stage' });
+  const stageTile = (hero) => sf && sf.avg
+    ? tile({ hero, tone: 'coral', label: 'Next visit', when: `Since ${fmtDate(sf.contact.day)}`, fig: String(sf.avg), viz: sf.pre ? pairWells(sf.pre, sf.avg) : '', sub: sf.pre ? `top number average, was ${sf.pre}` : 'top number average', extra: hero && sf.rest?.length ? cap(sf.rest.join('; ')) + '.' : '', tap: 'data-stage aria-label="Where things are"' })
+    : tile({ hero, tone: 'coral', label: 'Where things are', fig: STAGES[st.i], sub: apptLine, tap: 'data-stage' });
+  // The hero: his week (Krish, 17 Dec 2026), so anyone in the family sees
+  // where things stand without a phone call. Before he has logged anything,
+  // where things are on his pathway.
+  const w = dadsWeek(canon);
+  const wl = weekLines(w, him());
+  const heard = w.said[0];
+  // One more line: the latest thing he said himself, else what to ask him
+  // about next. His cholesterol against its goal has its own tile below.
+  const weekExtra = heard ? `${heard.kind === 'asked' ? 'Asked' : heard.kind === 'symptom' ? 'Noted' : 'Said'}: “${shortQuote(heard.text)}”`
+    : w.ask ? `Ask him about: ${w.ask.topic.toLowerCase()}.` : '';
+  const hero = w.readings.week || w.said.length
+    ? tile({ hero: true, tone: 'sky', label: `${him() === 'Kimon' ? "Kimon's" : him() + "'s"} week`, when: `Since Mon ${fmtDate(w.from)}`, fig: `${w.readings.days} of ${w.days} days`, viz: wells([...Array(7)].map((_, i) => { const k = new Date(Date.parse(`${w.from}T12:00:00Z`) + i * 86400000).toISOString().slice(0, 10); return rs.some(r => melbDay(r.at) === k) ? 'done' : i < w.days - 1 ? 'missed' : i === w.days - 1 ? 'today' : 'off'; })), sub: wl[0], extra: weekExtra, tap: 'data-go-dad aria-label="His week: open Monitor"' })
+    : stageTile(true);
   const tiles = [
+    w.readings.week || w.said.length ? stageTile(false) : '',
     qs.length ? tile({ tone: 'coral', label: 'Cardiologist', fig: `${qs.length} question${qs.length === 1 ? '' : 's'}`, sub: 'ready', action: { label: 'See them', attrs: 'data-go="questions"' } }) : '',
     adh ? tile({ tone: 'mint', label: `Tablets since ${fmtDate(adh.facts.change.day)}`, fig: `${adh.facts.after} of ${adh.facts.of}`, viz: pairWells(adh.facts.before, adh.facts.after), sub: `days; ${adh.facts.before} of ${adh.facts.of} before` }) : '',
     sym ? tile({ tone: 'lemon', label: 'Symptoms', fig: sym.facts.times ? `${sym.facts.times} times` : `${sym.facts.bp.n} days`, viz: sym.facts.bp ? pairWells(sym.facts.bp.on, sym.facts.bp.off) : '', sub: sym.facts.bp ? `${sym.facts.pair?.includes('dizzy') || !sym.facts.pair ? 'dizzy' : 'those'} days ${sym.facts.bp.on}, others ${sym.facts.bp.off}` : 'came up together' }) : '',
@@ -111,7 +126,7 @@ function home(canon) {
   root.innerHTML = hero + `<div class="sh-grid">${tiles.join('')}</div>`;
   root.classList.add('sh-tiles');
   root.querySelectorAll('[data-go]').forEach(el => el.onclick = () => go(el.dataset.go));
-  root.querySelector('[data-go-dad]')?.addEventListener('click', () => document.querySelector('.sh-dk[data-go="dad"]')?.click());
+  root.querySelectorAll('[data-go-dad]').forEach(el => el.addEventListener('click', () => document.querySelector('.sh-dk[data-go="dad"]')?.click()));
   root.querySelector('[data-stage]').onclick = () => stageSheet(canon);
   requestAnimationFrame(() => paginate(root, 0, root));
 }

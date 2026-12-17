@@ -69,9 +69,13 @@ export const STATES = [
   { app: 'me', scenario: 'demo', name: 'me-whats-new', section: 'today', whatsNew: true, go: async () => {} },
   // The loading screen: not a shell screen, so the anatomy rules do not apply.
   { app: 'me', scenario: 'demo', name: 'me-splash', splash: 4600, plain: true, go: async () => {} },
-  { app: 'me', scenario: 'demo', name: 'me-picture', section: 'today', go: async p => tap(p, '[data-picture]') },
+  // me-picture retired 17 Dec 2026: Today's picture tile gave way to My plan; the
+  // same screen is For my doctor (me-doctor).
   { app: 'me', scenario: 'demo', name: 'me-think', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-think]')).then(() => p.waitForTimeout(1500)) },
   { app: 'me', scenario: 'demo', name: 'me-bp-entry', section: 'today', go: async p => tap(p, '[data-readings]').then(() => tap(p, '[data-add],[data-primary]')) },
+  // The morning flow: a reading saved, then today's tablets on the same screen.
+  { app: 'me', scenario: 'demo', name: 'me-saved-flow', section: 'today', go: async p => { await tap(p, '[data-readings]'); await tap(p, '[data-add]'); for (const k of ['1', '2', '4', '7', '8']) await p.locator(`[data-k="${k}"]`).click(); await p.locator('[data-save]').click(); await p.waitForTimeout(500); } },
+  { app: 'me', scenario: 'demo', name: 'me-plan', section: 'health', go: async p => tap(p, '[data-plan]') },
   { app: 'me', scenario: 'demo', name: 'me-readings', section: 'today', go: async p => tap(p, '[data-readings]') },
   { app: 'me', scenario: 'demo', name: 'me-health', section: 'health', go: async p => meTab(p, 'health') },
   { app: 'me', scenario: 'demo', name: 'me-letters', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-letters]')) },

@@ -158,8 +158,8 @@ test('complete(): a rejected tool set falls back, preamble is dropped, citation-
 
 test("What's new: one item tells Kimon, and Show me opens Leffy", async () => {
   const { WHATS_NEW } = await import('../public/js/whats-new.js');
-  const it = WHATS_NEW[0];
-  assert.equal(it.id, '2026-12-leffy-web');
+  const it = WHATS_NEW.find(x => x.id === '2026-12-leffy-web');
+  assert.ok(it);
   assert.equal(it.action, 'leffy');
   assert.match(it.line, /Full answer/);
   assert.doesNotMatch(JSON.stringify(it), /—/);

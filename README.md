@@ -100,6 +100,24 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
   its dose goes up, and when he next sees the heart doctor when nothing is
   booked. In a week with no check-in, the weekly check-in takes the quick
   question's place on Today ("Not today" brings the question back).
+- **My plan on Today (`public/js/plan-model.js`)**: Kimon's Today screen
+  leads with his cholesterol goal from his cardiologist's letter (`ldlGoal`),
+  his last test and whether it came before his tablet, and the one next step
+  (a blood test, booked, or a result to add, from his `ldl-recheck` answers).
+  A tap opens the letter. Blood pressure, steady for weeks, is a tile with
+  its month in one line. Cited or silent: no line without a row behind it.
+- **One go each morning**: after he saves a reading, the Saved screen asks
+  for today's tablets (the same one-tap guard as Today), then the weekly
+  check-in or today's one quick question. Each is one tap; "Later" leaves.
+  The Saved screen's line is new each day (`public/js/daily-line.js`): a
+  streak milestone, his lowest or highest top number in 30 days, this week
+  against last, his steady month, or the next step on his plan. The same
+  line is not shown twice running when another one is true.
+- **His week for the family (`public/js/week-model.js`)**: the family
+  app's His record opens on his week (Monday to Sunday, Melbourne): blood
+  pressure days and average against last week, the latest thing he said or
+  asked Leffy, else what to ask him about. A tap opens Monitor. In the app
+  only: nothing is sent.
 - **Kimon's own app (`/me`)**: big text. One small thing a day from the care
   plan, tick tablets, log a symptom any time (red flags show "Call 000"), a
   weekly 5-question body check designed for honest answers, "Tell the family"

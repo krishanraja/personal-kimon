@@ -345,3 +345,6 @@ body.sh .cm,body.sh .cm .bubble{min-width:0;max-width:100%}
    switches off the older dark-mode tokens; "only light" opts out of the
    browser's automatic darkening. */
 :root{color-scheme:only light}
+
+/* Larger text settings (260px wide): the one action keeps its words whole. */
+@media (max-width:300px){.sh-actrow .btn.primary,.sh-actrow [data-primary]{padding:0 14px;gap:6px}.sh-actrow .btn:not(.primary),.sh-actrow .j-esc{padding:0 12px;flex:none}.sh-actrow:has(.j-esc) [data-primary] svg{display:none}}

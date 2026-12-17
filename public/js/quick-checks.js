@@ -37,7 +37,7 @@ export function answeredIds(canon = {}) {
 
 const isoDay = v => { const p = parseDate(v); return p ? `${p.y}-${String(p.m + 1).padStart(2, '0')}-${String(p.d).padStart(2, '0')}` : ''; };
 // The newest answer to one question id, with when it was given.
-function lastAnswer(canon, id) {
+export function lastAnswer(canon, id) {
   const n = (canon.notes || []).filter(x => x.tag === QUICK_TAG && noteData(x)?.id === id).sort((a, b) => String(a.tsUTC).localeCompare(String(b.tsUTC))).pop();
   return n ? { answer: noteData(n).answer, ts: n.tsUTC } : null;
 }

@@ -22,6 +22,8 @@ import { pendingDocs, INBOX_DONE } from './inbox-model.js';
 import { MED_CATALOG, MED_WHEN, NOT_SURE, strengthsOf, inCatalog } from './med-catalog.js';
 import { picture } from './picture-model.js';
 import { pictureCard, fetchThink } from './picture-view.js';
+import { myPlan } from './plan-model.js';
+import { dailyLine } from './daily-line.js';
 import { spark, ring } from './viz.js';
 import { fitScreen, wireDecks } from './fit.js';
 import { shell, tile, pagerHtml, wirePager, paginate } from './shell.js';
@@ -328,11 +330,18 @@ function todayScreen() {
   const tab7 = [...Array(7)].filter((_, i) => tabSet.has(melbDay(Date.now() - i * 86400000))).length;
   // Today in the approved shell: one hero tile, then equal tiles.
   const em = pic?.items[0]?.kind === 'emergency';
+  // His plan leads (Krish, 17 Dec 2026): where he stands against what his
+  // doctors set. Blood pressure, steady for weeks, becomes one of the tiles.
+  const plan = canon && rec !== 'none' ? myPlan(canon, new Date()) : { items: [], letter: null };
+  const chol = plan.items.find(x => x.key === 'cholesterol');
+  const bpPlan = plan.items.find(x => x.key === 'bp');
+  const bpTile = (hero) => tile({ tone: 'sky', hero, label: 'Blood pressure', when: r ? 'Today' : s.last ? (melbDay(s.last.at) === melbDay(Date.now() - 86400000) ? 'Yesterday' : fmtDate(melbDay(s.last.at))) : '',
+    fig: r ? `${r.sys}/${r.dia}` : s.last ? `${s.last.sys}/${s.last.dia}` : 'None yet', viz: hero ? inkSpark(days14) : '',
+    sub: r ? (rStatus === 'wait' ? 'Waiting to send' : hero || !bpPlan ? `Measured ${timeOf(r.at)}` : bpPlan.now) : rec === 'none' ? 'Past readings not loaded' : "Today's reading still due", tap: 'data-readings' });
   const hero = em
     ? tile({ tone: 'em', hero: true, label: 'Emergency', fig: 'Call 000 now', sub: 'You logged chest pain. Sit down and call.', action: { label: 'Call 000', attrs: 'data-call000' } })
-    : tile({ tone: 'sky', hero: true, label: 'Blood pressure', when: r ? 'Today' : s.last ? (melbDay(s.last.at) === melbDay(Date.now() - 86400000) ? 'Yesterday' : fmtDate(melbDay(s.last.at))) : '',
-      fig: r ? `${r.sys}/${r.dia}` : s.last ? `${s.last.sys}/${s.last.dia}` : 'None yet', viz: inkSpark(days14),
-      sub: r ? (rStatus === 'wait' ? 'Waiting to send' : `Measured ${timeOf(r.at)}`) : rec === 'none' ? 'Past readings not loaded' : "Today's reading still due", tap: 'data-readings' });
+    : chol ? tile({ tone: 'lemon', hero: true, label: 'Your plan: cholesterol', fig: chol.status === 'on' ? 'On target' : chol.goal, sub: chol.short, tap: 'data-plan' })
+      : bpTile(true);
   const week = [...Array(7)].map((_, i) => { const k = melbDay(Date.now() - (6 - i) * 86400000); return tabSet.has(k) ? 'done' : i === 6 ? 'today' : 'missed'; });
   const since = pic?.items.find(x => x.kind === 'since' && x.facts?.avg);
   const top = pic?.items.find(x => !['emergency', 'ask'].includes(x.kind));
@@ -340,10 +349,11 @@ function todayScreen() {
     s.newDoc ? tile({ tone: 'coral', label: 'New letter', fig: 'In your record', sub: s.newDoc.yours, action: { label: 'Read it', attrs: 'data-newdoc' } }) : '',
     tile({ tone: 'mint', label: 'Tablets', fig: rec === 'none' ? 'Not loaded' : !s.toTick ? 'None daily' : `${tab7} of 7`, viz: s.toTick ? wells(week) : '', sub: s.toTick ? 'days this week' : '',
       action: s.toTick && !s.took && rec !== 'none' ? { label: "Tick today's tablets", attrs: 'data-took' } : null }),
+    chol && !em ? bpTile(false) : '',
     s.nudge ? tile({ tone: 'coral', label: `From ${/^(app|)$/i.test(s.nudge.from) ? 'family' : s.nudge.from}`, fig: `“${s.nudge.text}”`, quote: true, tap: 'data-talk' })
       : tile({ tone: 'coral', label: 'Family', fig: sentToday ? 'Sent today' : 'Say hello', tap: 'data-talk' }),
-    since ? tile({ tone: 'lemon', label: 'Top number', when: `Since ${fmtDate(since.facts.contact.day)}`, fig: String(since.facts.avg), viz: since.facts.pre ? pairWells(since.facts.pre, since.facts.avg) : '', sub: since.facts.pre ? `average, was ${since.facts.pre}` : 'average', tap: 'data-picture' })
-      : top ? tile({ tone: 'lemon', label: 'Your picture', fig: top.figure.value, sub: top.figure.label, tap: 'data-picture' }) : '',
+    !(chol && !em) && since ? tile({ tone: 'lemon', label: 'Top number', when: `Since ${fmtDate(since.facts.contact.day)}`, fig: String(since.facts.avg), viz: since.facts.pre ? pairWells(since.facts.pre, since.facts.avg) : '', sub: since.facts.pre ? `average, was ${since.facts.pre}` : 'average', tap: 'data-picture' })
+        : !(chol && !em) && top ? tile({ tone: 'lemon', label: 'Your picture', fig: top.figure.value, sub: top.figure.label, tap: 'data-picture' }) : '',
   ].filter(Boolean);
   const chipV = !storageOk ? { text: 'Not kept here', kind: 'watch' } : rec === 'none' ? { text: 'Not loaded', kind: 'watch' }
     : s.waiting.length ? { text: `${s.waiting.length} to send`, kind: 'watch' } : left ? { text: `${left} due`, kind: 'todo' } : { text: 'All done', kind: 'todo' };
@@ -362,27 +372,33 @@ function todayScreen() {
   on('[data-newdoc-x]', () => { markDocSeen(s.newDoc.id); todayScreen(); });
   // The row and the button both tick: one shared guard, so a double tap
   // (or one tap on each) saves one row, not two.
-  const tick = async () => {
-    if (ticking || s.took) return;
-    ticking = true;
-    app.querySelectorAll('[data-meds],[data-took]').forEach(x => { x.disabled = true; });
-    let st;
-    try { st = await note(TAGS.meds, 'MEDS: taken', { meds: s.daily.map(m => m.name) }); } finally { ticking = false; }
-    todayScreen();
-    const what = (n => n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0])(s.daily.map(m => shortName(m.name)));
-    toast(st === 'saved' ? `Ticked ${what}. Saved.` : st === 'unsafe' ? 'Not saved. Keep the app open and try again.' : `Ticked ${what}. Waiting to send.`, 4200);
-  };
+  const tick = () => tickTablets(s, () => todayScreen());
   // While today's tablets are still to do, the row ticks them, the same as
   // the button. Once ticked, it opens the list.
   on('[data-meds]', () => (rec !== 'none' && s.toTick && !s.took ? tick() : medsScreen()));
   on('[data-talk]', () => talk());
   on('[data-picture]', () => pictureScreen());
+  on('[data-plan]', () => { const d = plan.letter && documents(canon).find(x => x.id === plan.letter.id); if (d) docScreen(d, () => todayScreen()); else pictureScreen(); });
   on('[data-flush]', async () => {
     const b = $('[data-flush]'); b.disabled = true; b.lastChild.textContent = 'Sending…';
     const res = await flush(); await load(); todayScreen();
     if (res.left) toast('Still offline. It stays on this phone and sends by itself.');
   });
   on('[data-took]', () => tick());
+}
+
+// One tap ticks exactly today's daily tablets, from Today or the Saved
+// screen. One shared guard: a double tap (or one tap on each) saves one row.
+const tabletWords = s => (n => n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || '')(s.daily.map(m => shortName(m.name)));
+async function tickTablets(s, then) {
+  if (ticking || s.took) return;
+  ticking = true;
+  app.querySelectorAll('[data-meds],[data-took]').forEach(x => { x.disabled = true; });
+  let st;
+  try { st = await note(TAGS.meds, 'MEDS: taken', { meds: s.daily.map(m => m.name) }); } finally { ticking = false; }
+  then();
+  const what = tabletWords(s);
+  toast(st === 'saved' ? `Ticked ${what}. Saved.` : st === 'unsafe' ? 'Not saved. Keep the app open and try again.' : `Ticked ${what}. Waiting to send.`, 4200);
 }
 
 /* ---------- his picture ---------- */
@@ -502,36 +518,61 @@ function pickTime(at, done) {
   on('[data-use]', () => { const v = $('#when').value; const t = v ? new Date(v) : null; done(t && !isNaN(t) && t <= new Date() ? t.toISOString() : null); });
 }
 
+// The end of his morning routine (Krish, 17 Dec 2026): after the reading,
+// the same screen carries today's tablets and today's one question, one tap
+// each, so nothing waits for a third visit to Today.
 function savedScreen(p, st) {
   app.dataset.tabroot = '';
   const ok = st === 'saved';
-  const b = bpInsight(canon || {});
   const appt = canon?.profile?.next_appointment, inDays = appt ? daysUntil(appt) : null;
-  const sofar = !b ? '' : b.streak >= 2 ? `${b.streak} days in a row. ` : `${b.count} reading${b.count === 1 ? '' : 's'} so far. `;
   // A very high or low reading gets the same red-flag rules as everything else.
   const level = triage(`BP ${p.sys}/${p.dia}`).level;
   const flagged = level === 'emergency' || level === 'urgent';
-  // His month in one line where there is a month to tell (not beside a red
-  // flag, which needs the room); else the week.
-  const avg = b?.month && !flagged ? `${monthLine(b.month, 'Your')} ` : b?.week && b.week.n >= 3 ? `Your 7-day average is ${b.week.sys}/${b.week.dia}. ` : '';
+  // One line that is new today (daily-line.js); not beside a red flag, which
+  // needs the room. The same line all day on this phone, then a fresh one.
+  const shown = store.get('dailyLine', { day: '', recent: [] });
+  const base = shown.day === today() ? (shown.recent || []).slice(1) : (shown.recent || []);
+  const line = !flagged && canon ? dailyLine(canon, new Date(), base) : null;
+  if (line) store.set('dailyLine', { day: today(), recent: [line.id, ...base].slice(0, 5) });
   const next = inDays !== null && inDays >= 0 && inDays <= 14 ? (inDays === 0 ? 'Your appointment is today.' : `Your appointment is in ${inDays} day${inDays === 1 ? '' : 's'}.`) : '';
-  const msg = ok ? `Saved for your family and Leffy. ${sofar}${avg}${next}`.trim()
+  // What is left of today, in order: tablets, then the check-in or one question.
+  const s = todayState();
+  const tabletsDue = !flagged && ok && recordState() !== 'none' && s.toTick && !s.took;
+  const slot = !flagged && ok && !tabletsDue ? todaySlot() : null;
+  const msg = ok ? `Saved for your family and Leffy. ${next}`.trim()
     : st === 'auth' ? 'Kept on this phone. Log in again and it sends by itself.'
       : st === 'unsafe' ? 'Not saved, and this phone could not keep a copy. Keep the app open and tap Try again.'
         : "Kept on this phone. It sends by itself as soon as it can. Your family can't see it yet.";
+  // The tablet names give way last on a tiny screen; the toast after the tick names them too.
+  const step = tabletsDue ? `Next: today's tablets<span data-shed="4"> (${esc(tabletWords(s))})</span>.`
+    : slot?.kind === 'checkin' ? 'Next: your weekly check-in, five quick taps.'
+      : slot?.kind === 'quick' ? `Next: one quick question about ${esc(slot.check.title.toLowerCase())}.` : '';
+  const act = st === 'unsafe' ? primary('Try again', 'send', 'data-retry')
+    : tabletsDue ? `${link('Later', 'data-done')}${primary('Took my tablets', 'check', 'data-took')}`
+      : slot?.kind === 'checkin' ? `${link('Later', 'data-done')}${primary('Weekly check-in', 'body', 'data-checkin')}`
+        : slot?.kind === 'quick' ? `${link('Later', 'data-done')}${primary('One question', 'q', 'data-quick')}`
+          : `${link("That's wrong", 'data-fix')}${primary('Done', '', 'data-done')}`;
+  // With a next step in the action slot, the fix moves here; on a short
+  // screen it gives way first (Readings still fixes any reading).
+  const fixLink = step ? '<button class="j-esc j-fix" data-fix data-shed="1">That\'s wrong? Fix it</button>' : '';
   frame({
     eyebrow: whenLabel(p.measuredAt), title: ok ? 'Saved' : 'Waiting', tabId: 'today',
-    body: `${weekStrip()}<section class="j-card j-saved" role="status">
+    body: `${weekStrip().replace('<section class="j-card j-week"', '<section data-shed="2" class="j-card j-week"')}<section class="j-card j-saved" role="status">
         <span class="seal ${ok ? '' : 'wait'}">${ic(ok ? 'check' : 'phoneoff')}</span>
-        <div><h2>${p.supersedes ? 'Corrected' : 'Blood pressure'}</h2><div class="big">${esc(p.sys)} / ${esc(p.dia)}<em>mmHg</em></div></div>
-        <p>${esc(msg)}</p></section>
-        ${level === 'emergency' || level === 'urgent' ? `<button class="j-card j-row" data-flag><span class="j-ic em">${ic('alert', 's20')}</span><span class="j-tx"><b>About this reading</b><small>See what to do</small></span>${ic('chev', 's16 chev')}</button>` : ''}`,
-    act: st === 'unsafe' ? primary('Try again', 'send', 'data-retry') : `${link("That's wrong", 'data-fix')}${primary('Done', '', 'data-done')}`,
+        <div><b class="j-saved-h">${p.supersedes ? 'Corrected' : 'Blood pressure'}</b><div class="big">${esc(p.sys)} / ${esc(p.dia)}<em>mmHg</em></div></div>
+        <p>${esc(msg)}${ok && line ? ` <span data-shed="3">${esc(line.text)}</span>` : ''}</p>${step ? `<p class="j-next">${step}</p>` : ''}</section>
+        ${fixLink}
+        ${flagged ? `<button class="j-card j-row" data-flag><span class="j-ic em">${ic('alert', 's20')}</span><span class="j-tx"><b>About this reading</b><small>See what to do</small></span>${ic('chev', 's16 chev')}</button>` : ''}`,
+    act,
   });
   on('[data-done]', () => todayScreen());
   on('[data-fix]', () => { const r = readings().find(x => x.id === p.id); if (r) bpEntry({ fix: r }); else todayScreen(); });
   on('[data-retry]', async () => { const r = await flush(); savedScreen(p, r.left ? 'unsafe' : 'saved'); });
   on('[data-flag]', () => result(level));
+  // Ticked here, the Saved screen moves on to today's question.
+  on('[data-took]', () => tickTablets(s, () => savedScreen(p, st)));
+  on('[data-checkin]', () => bodyCheck({ from: 'today' }));
+  on('[data-quick]', () => quickFlow());
 }
 
 /* ---------- readings and corrections ---------- */

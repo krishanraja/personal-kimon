@@ -2,7 +2,7 @@
 repo: krishanraja/kimon
 product: Beside
 as_of: 2026-12-17
-head: 45b8e03
+head: 8c588de
 lifecycle: live
 production_url: none
 state_doc: README.md
@@ -30,7 +30,7 @@ Lifecycle: live. The detail is in `README.md`.
 
 ## What changed recently
 
-- 2026-12-17 **My plan on Today, one go each morning, and his week for the family** (branch `claude/funny-babbage-qlxbnp`, waiting on Krish's yes to merge). A usage audit showed one habit holding (a reading almost every day) and everything else stopped. Today now leads with his cholesterol goal and next step. The Saved screen carries his tablets and today's one question. A new line each day replaces the repeating month line. The family's His record opens on his week. See `now-notes/2026-12-17-one-flow-my-plan.md`.
+- 2026-12-17 **My plan on Today, one go each morning, and his week for the family** (merged in krishanraja/personal-kimon#30 and live since 17 Dec). A usage audit showed one habit holding (a reading almost every day) and everything else stopped. Today now leads with his cholesterol goal and next step. The Saved screen carries his tablets and today's one question. A new line each day replaces the repeating month line. The family's His record opens on his week. See `now-notes/2026-12-17-one-flow-my-plan.md`.
 
 - 2026-11-23 **For my doctor, exact tablets, and the record moves on after an appointment.** Usage audit of the live sheet: daily use, but the tablet tick recorded a test-only medicine as daily, double taps wrote two rows, and the record froze at the 16 November appointment with no result. Kimon's Health tab now has "For my doctor": his numbers and the questions worth asking next, worked out from gaps in his record. Leffy and the family brief use the same list. A one-time "What's new" sheet tells him. See `now-notes/2026-11-23-for-my-doctor.md`.
 
@@ -42,7 +42,7 @@ Lifecycle: live. The detail is in `README.md`.
 
 ## What is next and what is waiting on Krish
 
-- **Krish: yes or no to merging** `claude/funny-babbage-qlxbnp` (My plan, one go each morning, his week). After it is live, read the sheet on 24 Dec. The pass bar for that week: at least 3 `quick-check` notes, a weekly check-in, tablets on at least 6 of 7 reading days, and readings not down.
+- Live since 17 Dec (krishanraja/personal-kimon#30). Kimon sees "What's new" on his next open. Read the sheet on 24 Dec. The pass bar for that week: at least 3 `quick-check` notes, a weekly check-in, tablets on at least 6 of 7 reading days, and readings not down.
 - For Krish: the North Star's second line names his cardiologist, but the 17 Nov letter ends routine cardiology follow-up; his GP manages his care now. Only Krish changes it.
 - Live since 23 Nov (krishanraja/kimon#15). Kimon sees "What's new" on his next open. The first real photo of a result is the check that the real model fills Leffy's read.
 - The cardiologist's letter of 17 Nov is filed in his record (see the now-note). When measuring the week of 23 Nov, leave out the `doc-20261117-*` rows: Krish filed them for him.

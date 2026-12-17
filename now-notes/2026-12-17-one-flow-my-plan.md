@@ -1,6 +1,6 @@
 # 2026-12-17: My plan on Today, one go each morning, and his week for the family
 
-**Status:** on branch `claude/funny-babbage-qlxbnp`, not on main. It goes live when Krish says yes to the merge.
+**Status:** merged to main in krishanraja/personal-kimon#30 (squash, `8c588de`) on Krish's say-so, and live. Production's `/api/version` reports `8c588de`, and it serves `plan-model.js`, the new `me.js` and `record.js`, and the `2026-12-plan` What's new item (checked 17 Dec).
 
 Nothing was written to the live sheet and nothing was sent. The live sheet was only read, through the Google Sheets connector.
 
@@ -77,7 +77,7 @@ Nothing was written to the live sheet and nothing was sent. The live sheet was o
 - On a phone shorter than about 600px, the plan card and the new-letter tile take page 1, and the tablets and blood pressure tiles move to page 2. The page count is the same as before. The main button is unchanged ("Add today's reading" first).
 - The daily line's memory is per phone. A second phone may repeat yesterday's line once.
 
-**Next step:** Krish says yes or no to the merge. After it is live, read the sheet on 24 Dec against this pass bar, for the week:
+**Next step:** Kimon sees What's new on his next open. Read the sheet on 24 Dec against this pass bar, for the week:
 - at least 3 `quick-check` notes;
 - a weekly check-in done;
 - `meds-taken` on at least 6 of 7 reading days;

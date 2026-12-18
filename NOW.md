@@ -30,7 +30,7 @@ Lifecycle: live. The detail is in `README.md`.
 
 ## What changed recently
 
-- 2026-12-18 **Leffy answers from his record at once, never leaves a dead end, and gets out of the way.** A question about his blood pressure had ended in "That didn't come through". His own numbers, his letter and how he feels are now answered or logged on the phone. The model has a 75-second budget before the care guide answers, the web is used only for real health questions, and failures are counted. The header is half the height, and there is one More under each reply. See `now-notes/2026-12-18-leffy-chat.md`.
+- 2026-12-18 **Leffy answers from his record at once, never leaves a dead end, and gets out of the way.** A question about his blood pressure had ended in "That didn't come through". His own numbers, his letter and how he feels are now answered or logged on the phone. The model has a 75-second budget before the care guide answers, the web is used only for real health questions, and failures are counted. The header is half the height, and there is one More under each reply. Merged in krishanraja/personal-kimon#31. See `now-notes/2026-12-18-leffy-chat.md`.
 
 - 2026-12-17 **My plan on Today, one go each morning, and his week for the family** (merged in krishanraja/personal-kimon#30 and live since 17 Dec). A usage audit showed one habit holding (a reading almost every day) and everything else stopped. Today now leads with his cholesterol goal and next step. The Saved screen carries his tablets and today's one question. A new line each day replaces the repeating month line. The family's His record opens on his week. See `now-notes/2026-12-17-one-flow-my-plan.md`.
 

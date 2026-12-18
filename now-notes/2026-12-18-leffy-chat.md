@@ -1,6 +1,6 @@
 # 2026-12-18: Leffy answers from his record at once, never leaves a dead end, and gets out of the way
 
-**Status:** see the end of this note.
+**Status:** merged to main in krishanraja/personal-kimon#31 on Krish's instruction (18 Dec 2026: "do them all and merge to main"). It goes live with the deploy that follows. Kimon sees the What's new item `2026-12-chat` on his next open.
 
 **Why.** Krish sent a screenshot of Kimon's Ask Leffy. "How is my bp trending" had ended in "That didn't come through. Your words are kept." The chat chrome took a third of the screen, and the last reply's buttons sat there with no reply above them. He asked for every way to make it ten times better, then for all of it, merged.
 

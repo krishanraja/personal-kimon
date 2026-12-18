@@ -696,6 +696,15 @@ function newDocCard(d) {
     </section>`;
 }
 
+// The letter Leffy was asked for: by id, else the newest specialist letter,
+// else the newest document. Back goes to Letters and results.
+function letterFromLeffy(id) {
+  const docs = canon ? documents(canon) : [];
+  const d = docs.find(x => x.id === id) || docs.find(x => /cardiolog|letter/i.test(`${x.title} ${x.rows.map(r => `${r.test} ${r.lab}`).join(' ')}`)) || docs[0];
+  if (!d) return lettersScreen();
+  docScreen(d, () => lettersScreen());
+}
+
 function lettersScreen(page = 0) {
   app.dataset.tabroot = '';
   const docs = canon ? documents(canon) : [];
@@ -1505,9 +1514,12 @@ keepFresh({ safe: () => app.dataset.tabroot === '1' && calm() });
     document.body.classList.toggle('preview', s.role !== 'kimon');
     inboxAddress = s.inboxAddress || '';
   } catch { if (!canon) return toLogin(); }
-  const start = new URLSearchParams(location.search).get('tab');
-  const first = { health: healthScreen, meds: medsScreen }[start] || todayScreen;
-  if (start) history.replaceState(null, '', '/me');
+  const qs = new URLSearchParams(location.search);
+  const start = qs.get('tab');
+  // Leffy opens his letter: "show me my doctor's report" (chat-intent.js).
+  const openDoc = qs.get('open') === 'letter' ? (qs.get('doc') || 'newest') : '';
+  const first = openDoc ? () => letterFromLeffy(openDoc) : { health: healthScreen, meds: medsScreen }[start] || todayScreen;
+  if (start || openDoc) history.replaceState(null, '', '/me');
   // The loading screen stays until the record has come from the server. With
   // a copy on this phone it waits WAIT_WITH_COPY at most, then the copy shows
   // while the load carries on. Opened warm (this tab, minutes ago): no wait.

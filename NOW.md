@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/kimon
 product: Beside
-as_of: 2026-12-17
+as_of: 2026-12-18
 head: 8c588de
 lifecycle: live
 production_url: none
@@ -30,6 +30,8 @@ Lifecycle: live. The detail is in `README.md`.
 
 ## What changed recently
 
+- 2026-12-18 **Leffy answers from his record at once, never leaves a dead end, and gets out of the way.** A question about his blood pressure had ended in "That didn't come through". His own numbers, his letter and how he feels are now answered or logged on the phone. The model has a 75-second budget before the care guide answers, the web is used only for real health questions, and failures are counted. The header is half the height, and there is one More under each reply. See `now-notes/2026-12-18-leffy-chat.md`.
+
 - 2026-12-17 **My plan on Today, one go each morning, and his week for the family** (merged in krishanraja/personal-kimon#30 and live since 17 Dec). A usage audit showed one habit holding (a reading almost every day) and everything else stopped. Today now leads with his cholesterol goal and next step. The Saved screen carries his tablets and today's one question. A new line each day replaces the repeating month line. The family's His record opens on his week. See `now-notes/2026-12-17-one-flow-my-plan.md`.
 
 - 2026-11-23 **For my doctor, exact tablets, and the record moves on after an appointment.** Usage audit of the live sheet: daily use, but the tablet tick recorded a test-only medicine as daily, double taps wrote two rows, and the record froze at the 16 November appointment with no result. Kimon's Health tab now has "For my doctor": his numbers and the questions worth asking next, worked out from gaps in his record. Leffy and the family brief use the same list. A one-time "What's new" sheet tells him. See `now-notes/2026-11-23-for-my-doctor.md`.
@@ -42,6 +44,7 @@ Lifecycle: live. The detail is in `README.md`.
 
 ## What is next and what is waiting on Krish
 
+- On 24 Dec, also read Leffy's side: Kimon's chats, `chat-failed` notes and their kinds, `ms` per answer, and symptom or family notes made from chat. If `chat-failed` notes show up, Krish gives the Vercel connector access to the project so the logs can be read.
 - Live since 17 Dec (krishanraja/personal-kimon#30). Kimon sees "What's new" on his next open. Read the sheet on 24 Dec. The pass bar for that week: at least 3 `quick-check` notes, a weekly check-in, tablets on at least 6 of 7 reading days, and readings not down.
 - For Krish: the North Star's second line names his cardiologist, but the 17 Nov letter ends routine cardiology follow-up; his GP manages his care now. Only Krish changes it.
 - Live since 23 Nov (krishanraja/kimon#15). Kimon sees "What's new" on his next open. The first real photo of a result is the check that the real model fills Leffy's read.

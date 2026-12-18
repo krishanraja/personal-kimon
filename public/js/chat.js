@@ -7,7 +7,10 @@ import { createLeffy } from './leffy.js';
 import { canRecord, startRecording, transcribeBlob, fmtTime } from './recorder.js';
 import { pickPhoto, shrink } from './photo.js';
 import { bank, bankItems, bankSize, forgetNote } from './knowledge-bank.js';
-import { monitor } from './kimon-model.js';
+import { monitor, noteText, TAGS, SYMPTOMS, chatFailedNote } from './kimon-model.js';
+import { intentOf } from './chat-intent.js';
+import { recordAnswer, greetingLine } from './record-answer.js';
+import { spark, wells } from './viz.js';
 import { fmtDate } from './metrics.js';
 import { esc, linkify, detailHtml } from './rich-text.js';
 
@@ -48,6 +51,8 @@ function persist() {
 }
 
 const isKimon = () => ctx.role() === 'kimon';
+const readKey = () => 'kimon.chat.read.' + ctx.me().id;
+const autoRead = () => { try { return localStorage.getItem(readKey()) === '1'; } catch { return false; } };
 // Leffy has not been told who he is talking to. (A name without how they
 // know Kimon is enough: he then just says "Kimon".)
 const unknown = () => !ctx.me().kimon && !ctx.me().name;
@@ -63,6 +68,7 @@ export function mountChat(root, context) {
     <div class="chat-head">
       <div class="lf-stage"><span class="lf-halo"></span><div id="lfHead"></div></div>
       <button class="chat-title" id="lfTitle" type="button" aria-label="What Leffy knows"><b>Leffy</b><span id="lfStatus" class="idle" aria-live="polite"></span></button>
+      <button class="icon-btn" id="readAloud" type="button" aria-pressed="false" aria-label="Read Leffy's replies aloud">${ICON.speaker}</button>
       <button class="icon-btn" id="newChat" type="button" aria-label="Start a new chat">${ICON.compose}</button>
     </div>
     <div class="thread" id="thread" role="log" aria-label="Chat with Leffy"></div>
@@ -84,6 +90,11 @@ export function mountChat(root, context) {
   wireComposer();
   $('#newChat', el).onclick = () => { if (asking) return; chat = { id: newId(), msgs: [] }; persist(); renderAll(); greet(true); };
   $('#lfTitle', el).onclick = bankSheet;
+  // Read replies aloud, per person, remembered on this phone.
+  const ra = $('#readAloud', el);
+  const drawRa = () => ra.setAttribute('aria-pressed', String(autoRead()));
+  ra.onclick = () => { try { localStorage.setItem(readKey(), autoRead() ? '0' : '1'); } catch { /* private mode */ } drawRa(); if (!autoRead()) stopSpeaking(); ctx.toast(autoRead() ? 'Leffy will read his replies aloud' : 'Reading aloud is off'); };
+  drawRa();
   renderAll();
   greet(!chat.msgs.length);
 }
@@ -94,6 +105,8 @@ export function showChat() { if (el) { scrollDown(true); $('#msg', el).dispatchE
 // Called when the record changes (new logs, facts, photos).
 export function refreshChat() {
   if (!el) return;
+  const g = $('[data-greet] .btext', el);
+  if (g && !g.dataset.typing) g.textContent = greeting();
   if (busy === null) status();
   if (!chat.msgs.length) renderSuggest();
 }
@@ -115,9 +128,10 @@ function status(t) {
 
 function greeting() {
   const me = ctx.me();
-  if (me.kimon) return "Yia sou Kimon! I'm Leffy. I know your heart record and everything you've logged. Ask me anything, big or small.";
+  const line = ctx.canon() ? greetingLine(ctx.canon(), me) : '';
+  if (me.kimon) return line ? `Yia sou Kimon! ${line} Ask me anything, or tap a question below.` : "Yia sou Kimon! I'm Leffy. I know your heart record and everything you've logged. Ask me anything, big or small.";
   if (unknown()) return "Yia sou! I'm Leffy, here to help with Kimon's heart. First, who am I talking to?";
-  return `Yia sou ${me.name}! I'm Leffy. I know ${me.leffyPoss} record and everything the family has logged. What's on your mind about his heart?`;
+  return `Yia sou ${me.name}! ${line ? line + ' ' : `I'm Leffy. I know ${me.leffyPoss} record and everything the family has logged. `}What's on your mind about his heart?`;
 }
 
 function greet(animate) {
@@ -126,10 +140,10 @@ function greet(animate) {
   if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { g.textContent = greeting(); return; }
   // He says hello: the words type out while he talks.
   const words = greeting().split(' ');
-  g.textContent = '';
+  g.textContent = ''; g.dataset.typing = '1';
   let i = 0;
   const tick = () => {
-    if (!g.isConnected || i >= words.length) { head.done(); return; }
+    if (!g.isConnected || i >= words.length) { delete g.dataset.typing; if (g.isConnected) g.textContent = greeting(); head.done(); return; }
     g.textContent += (i ? ' ' : '') + words[i++]; head.speak();
     setTimeout(tick, 70);
   };
@@ -165,7 +179,7 @@ function leffyBody(m) {
   if (m.pending) {
     return `<div class="bubble typing"><span class="btext stream">${esc(m.text || '')}</span>${m.text ? '' : '<span class="dots"><i></i><i></i><i></i></span>'}</div>`;
   }
-  if (m.failed) return `<div class="bubble failed"><span class="btext">That didn't come through. Your words are kept.</span><button class="pill" data-retry="${esc(m.id)}">Try again</button></div>`;
+  if (m.failed) return `<div class="bubble failed"><span class="btext">Leffy couldn't answer that just now. Your question is still here.</span><button class="pill" data-retry="${esc(m.id)}">Try again</button></div>`;
   const a = m.answer || { reply: m.text };
   const lvl = a.urgency;
   const c = contacts()[lvl];
@@ -177,14 +191,34 @@ function leffyBody(m) {
       ${hot && c ? `<div class="bsec who"><p class="bk">${esc(c.title)}</p>${c.lines.map(l => `<p>${linkify(l)}</p>`).join('')}</div>` : ''}
       ${hot ? '' : alsoKnowHtml(a)}
     </div>
+    ${a.card ? cardHtml(a.card) : ''}
     ${a.results?.length ? resultsCard(m) : ''}
+    ${m.offer ? offerHtml(m) : ''}
     ${m.answer ? `<div class="bmeta">
-      ${a.detail ? '<button data-more="detail">Full answer</button>' : ''}
-      ${a.watchFor?.length ? '<button data-more="watch">Watch for</button>' : ''}
-      ${a.askTheDoctor?.length ? '<button data-more="doctor">Ask the doctor</button>' : ''}
-      ${a.evidence?.length || a.limits ? `<button data-more="src">Sources${links(a) ? ` (${links(a)})` : ''}</button>` : ''}
+      ${hasMore(a) ? '<button data-more="all" aria-expanded="false">More</button>' : ''}
       <button data-say aria-label="Read aloud">${ICON.speaker}</button>
     </div><div class="bmore" hidden></div>` : ''}`;
+}
+
+// One "More" opens everything behind the reply at once.
+const hasMore = a => Boolean(a.detail || a.watchFor?.length || a.askTheDoctor?.length || a.evidence?.length || a.limits);
+
+// A card from his record, drawn under the reply: show, don't type.
+function cardHtml(c) {
+  const viz = c.kind === 'bp' && c.days?.some(v => v !== null) ? spark(c.days, { w: 140, h: 40 })
+    : c.kind === 'tablets' && c.week ? wells(c.week) : '';
+  const open = c.kind === 'letter' && isKimon() && c.docId ? `<a class="pill" href="/me?open=letter&doc=${encodeURIComponent(c.docId)}">Open the letter</a>` : '';
+  return `<div class="rcard rec rec-${esc(c.kind)}"><p class="bk">${esc(c.title)}</p>
+    <div class="rec-row"><b class="rec-fig">${esc(c.fig)}</b>${viz ? `<span class="rec-viz">${viz}</span>` : ''}</div>
+    ${c.label ? `<p class="meta">${esc(c.label)}${c.last ? ` · last ${esc(c.last)}` : ''}</p>` : ''}
+    ${c.next ? `<p class="rec-next">${esc(c.next)}</p>` : ''}${open}</div>`;
+}
+
+// Telling Leffy how he is counts as logging it, with one tap to confirm.
+function offerHtml(m) {
+  const o = m.offer;
+  if (o.done) return `<p class="offer done">${esc(o.done)}</p>`;
+  return `<button type="button" class="pill offer" data-offer>${esc(o.label)}</button>`;
 }
 
 function resultsCard(m) {
@@ -258,18 +292,17 @@ function wireMsg(n) {
   if (!m) return;
   n.querySelector('[data-retry]')?.addEventListener('click', () => retry(m));
   n.querySelector('[data-say]')?.addEventListener('click', () => say(m.answer.reply));
+  n.querySelector('[data-offer]')?.addEventListener('click', ev => takeOffer(m, ev.currentTarget));
   n.querySelectorAll('[data-more]').forEach(b => b.onclick = () => {
-    const box = n.querySelector('.bmore'), kind = b.dataset.more, open = b.getAttribute('aria-expanded') === 'true';
-    n.querySelectorAll('[data-more]').forEach(x => x.setAttribute('aria-expanded', 'false'));
+    const box = n.querySelector('.bmore'), open = b.getAttribute('aria-expanded') === 'true';
+    b.setAttribute('aria-expanded', String(!open));
+    b.textContent = open ? 'More' : 'Less';
     if (open) { box.hidden = true; return; }
-    b.setAttribute('aria-expanded', 'true');
-    box.innerHTML = moreHtml(m.answer, kind); box.hidden = false;
+    box.innerHTML = moreHtml(m.answer); box.hidden = false;
     box.querySelector('[data-addq]')?.addEventListener('click', ev => addQuestions(m.answer.askTheDoctor, ev.target));
-    // A long full answer opens at its start, not its end.
-    if (kind === 'detail') {
-      const t = $('#thread', el);
-      requestAnimationFrame(() => t.scrollTo({ top: t.scrollTop + box.getBoundingClientRect().top - t.getBoundingClientRect().top - 12, behavior: 'smooth' }));
-    } else scrollDown();
+    // It opens at its start, not its end.
+    const t = $('#thread', el);
+    requestAnimationFrame(() => t.scrollTo({ top: t.scrollTop + box.getBoundingClientRect().top - t.getBoundingClientRect().top - 12, behavior: 'smooth' }));
   });
   const save = n.querySelector('[data-saveres]');
   if (save) save.onclick = () => saveResults(m, n);
@@ -278,11 +311,16 @@ function wireMsg(n) {
 // How many different pages this answer links to.
 function links(a) { return new Set([...(a.evidence || []), ...(a.alsoKnow || [])].map(e => e.url).filter(Boolean)).size; }
 
-function moreHtml(a, kind) {
-  if (kind === 'detail') return `<p class="bk">The full answer</p><div class="bdetail">${detailHtml(a.detail)}</div>`;
-  if (kind === 'watch') return `<p class="bk">Watch for</p>${list(a.watchFor)}`;
-  if (kind === 'doctor') return `<p class="bk">Ask the doctor</p>${list(a.askTheDoctor)}<button class="pill" data-addq>Add to ${isKimon() ? 'my' : 'his'} questions</button>`;
-  return `<p class="bk">Where this comes from</p>
+function moreHtml(a) {
+  return [
+    a.detail ? `<p class="bk">The full answer</p><div class="bdetail">${detailHtml(a.detail)}</div>` : '',
+    a.watchFor?.length ? `<p class="bk">Watch for</p>${list(a.watchFor)}` : '',
+    a.askTheDoctor?.length ? `<p class="bk">Ask the doctor</p>${list(a.askTheDoctor)}<button class="pill" data-addq>Save for ${isKimon() ? 'my' : 'his'} doctor</button>` : '',
+    a.evidence?.length || a.limits || a.usedFromRecord?.length ? sourcesHtml(a) : '',
+  ].join('');
+}
+function sourcesHtml(a) {
+  return `<p class="bk">Where this comes from${links(a) ? ` (${links(a)} page${links(a) === 1 ? '' : 's'})` : ''}</p>
     ${a.evidence?.length ? `<ul class="srcs">${a.evidence.map(e => `<li>${esc(e.point)}${e.url ? srcLink(e) : ' <small>general medical knowledge</small>'}</li>`).join('')}</ul>` : ''}
     ${a.usedFromRecord?.length ? `<p class="meta">From the record: ${esc(a.usedFromRecord.join(' · '))}</p>` : ''}
     ${a.limits ? `<p class="meta">${esc(a.limits)}</p>` : ''}`;
@@ -299,9 +337,9 @@ function starters() {
     if (recent && Date.now() - new Date(recent.ts).getTime() < 3 * 86400000) out.push(`${me.him} logged: ${recent.summary.replace(/^SYMPTOM:\s*/, '').split(',')[0]}. What should we do?`);
     out.push(`What does ${me.himPoss} calcium score mean?`, 'What should we ask the cardiologist?', `Is it safe for ${me.him} to exercise?`);
   } else {
-    out.push('I felt dizzy standing up', 'What does my calcium score mean?', 'Can I still go for my walks?');
+    out.push('My blood pressure', "My doctor's letter", 'I feel fine today', "Something's not right");
   }
-  return out.slice(0, 3);
+  return out.slice(0, 4);
 }
 
 function renderSuggest() {
@@ -320,11 +358,17 @@ function renderSuggest() {
   if (!last) pills = starters();
   else if (last.role === 'leffy' && last.answer) pills = (last.answer.replies?.length ? last.answer.replies : ['Tell me more', 'What should we do next?']).slice(0, 3);
   else pills = [];
+  // A new chat has room: the starters may take three rows. Kimon reaches
+  // a photo through the camera button, so his starters are his four questions.
+  box.classList.toggle('start', !last);
   box.innerHTML = pills.map(p => `<button type="button" class="spill" data-pill>${esc(p)}</button>`).join('')
-    + (!last ? `<button type="button" class="spill photo" data-photo>${ICON.cam}<span>Read a test result</span></button>` : '');
+    + (!last && !isKimon() ? `<button type="button" class="spill photo" data-photo>${ICON.cam}<span>Read a test result</span></button>` : '');
   // Whole pills only, in up to two rows: any that would not fit are left out,
   // never cut off and never scrolled to.
-  const trim = () => { const ps = [...box.children]; ps.forEach(p => { p.hidden = false; }); for (let i = ps.length - 1; i > 0 && box.scrollHeight > box.clientHeight + 1; i--) ps[i].hidden = true; };
+  // Measured by layout position, not scrollHeight: the pills slide in, and a
+  // transform mid-animation made whole pills look as if they did not fit.
+  const over = () => [...box.children].some(p => !p.hidden && p.offsetTop + p.offsetHeight > box.clientHeight + 1);
+  const trim = () => { const ps = [...box.children]; ps.forEach(p => { p.hidden = false; }); for (let i = ps.length - 1; i > 0 && over(); i--) ps[i].hidden = true; };
   requestAnimationFrame(trim);
   if (!box.__ro) { box.__ro = new ResizeObserver(() => trim()); box.__ro.observe(box); }
   box.__trim = trim;
@@ -433,10 +477,81 @@ async function send(text, image = null) {
   const user = { id: newId(), role: 'user', text, ts: Date.now(), ...(image ? { thumb: image.thumb, photo: true, auto: !image.typed } : {}) };
   chat.msgs.push(user); appendMsg(user);
   const level = flag(text, false);
+  // What it is decides who answers (chat-intent.js). The red-flag rules
+  // come first: anything they flag goes to Leffy, whatever it looks like.
+  // A flagged symptom in his own words still goes to Leffy, and still gets
+  // its one tap to his log.
+  const said = image ? { kind: 'question' } : intentOf(text, { patient: isKimon() });
+  const intent = level === 'routine' || (said.kind === 'feeling' && said.symptom) ? said : { kind: 'question' };
+  if (intent.kind === 'command' && doCommand(intent.cmd, text)) return;
+  const topic = intent.kind === 'record' ? intent.topic : intent.kind === 'command' && intent.cmd === 'letter' ? 'letter' : null;
+  if (topic && ctx.canon()) return answerFromRecord(text, topic);
+  if (intent.kind === 'feeling' && intent.mood === 'well' && isKimon()) return answerWell(text);
   const m = { id: newId(), role: 'leffy', text: '', ts: Date.now(), pending: true, rid: newId(), ask: text };
+  // A symptom in his own words: one tap adds it to his log for the family.
+  if (intent.kind === 'feeling' && intent.symptom) m.offer = { kind: 'symptom', symptom: intent.symptom, said: text, label: 'Add to my symptom log' };
   if (image) images.set(m, image);
   chat.msgs.push(m); appendMsg(m); persist();
   await ask(m, image, level);
+}
+
+// An answer worked out on the phone: shown at once, kept in the chat, and
+// logged to his record like any other Leffy answer.
+function localAnswer(text, answer, extra = {}) {
+  const rid = newId();
+  const m = { id: newId(), role: 'leffy', ts: Date.now(), rid, ask: text, answer, text: answer.reply, local: true, ...extra };
+  chat.msgs.push(m); appendMsg(m); persist();
+  head.speak(); setTimeout(() => head.done(), 600);
+  renderSuggest(); followSoon(m);
+  if (autoRead()) say(answer.reply);
+  const source = { kind: 'record', topic: answer.fromRecord || extra.kind || 'record' };
+  ctx.save('note', { tag: 'concern', text: `CONCERN: ${text}\nURGENCY: routine\nANSWER: ${answer.reply}\nRID: ${rid}\nDATA: ${JSON.stringify({ answer: { ...answer, card: undefined }, source, threadId: chat.id })}`.slice(0, 40000) });
+  return m;
+}
+
+function answerFromRecord(text, topic) {
+  const a = recordAnswer(topic, ctx.canon(), ctx.me());
+  if (!a) return false;
+  localAnswer(text, a);
+  return true;
+}
+
+function answerWell(text) {
+  const a = { reply: 'Good to hear, Kimon. Want me to tell the family?', urgency: 'routine', replies: ['How is my blood pressure?', 'What is next?'], doNow: [], watchFor: [], askTheDoctor: [], alsoKnow: [], evidence: [], detail: '', usedFromRecord: [], learned: [], results: [], limits: '', fromRecord: 'feeling' };
+  localAnswer(text, a, { offer: { kind: 'family', said: text, label: 'Tell the family' } });
+}
+
+// Commands are done, not explained. Returns false to let Leffy answer instead.
+function doCommand(cmd, text) {
+  if (cmd === 'letter' && isKimon()) {
+    localAnswer(text, { reply: 'Opening your letter.', urgency: 'routine', replies: [], doNow: [], watchFor: [], askTheDoctor: [], alsoKnow: [], evidence: [], detail: '', usedFromRecord: [], learned: [], results: [], limits: '', fromRecord: 'letter' });
+    setTimeout(() => location.assign('/me?open=letter'), 700);
+    return true;
+  }
+  if (cmd === 'logout') {
+    localAnswer(text, { reply: 'Logging out is in Settings, at the bottom. I have opened it for you.', urgency: 'routine', replies: [], doNow: [], watchFor: [], askTheDoctor: [], alsoKnow: [], evidence: [], detail: '', usedFromRecord: [], learned: [], results: [], limits: '', fromRecord: 'command' });
+    setTimeout(() => ctx.openSettings?.(), 500);
+    return true;
+  }
+  return false;
+}
+
+// The one tap that turns what he said into an entry in his record.
+async function takeOffer(m, btn) {
+  const o = m.offer;
+  if (!o || o.done) return;
+  btn.disabled = true;
+  let r;
+  if (o.kind === 'symptom') {
+    const label = SYMPTOMS.find(x => x.id === o.symptom)?.label || 'Something else';
+    const level = m.answer?.urgency || 'routine';
+    r = await ctx.save('note', { tag: TAGS.symptom, text: noteText(`SYMPTOM: ${label}, earlier today. ${o.said}`, { symptom: o.symptom, when: 'today', note: o.said, level, from: 'chat' }) });
+    o.done = r.ok ? 'Added to your symptom log. The family can see it.' : 'Added. It sends when you are online.';
+  } else {
+    r = await ctx.save('note', { tag: TAGS.talk, text: `KIMON SAYS: ${o.said}` });
+    o.done = r.ok ? 'Sent to the family ♥' : 'It sends when you are online.';
+  }
+  persist(); updateMsg(m); ctx.reload?.();
 }
 
 async function ask(m, image, level) {
@@ -451,22 +566,33 @@ async function ask(m, image, level) {
   const onDelta = d => { m.text += d; const s = $(`.cm[data-id="${m.id}"] .stream`, el); if (s) { s.textContent = m.text; s.parentElement.querySelector('.dots')?.remove(); } else updateMsg(m); head.speak(); status('Typing'); follow(m); };
   const onLearned = ev => {
     if (!ev.facts?.length) return;
-    const note = { id: newId(), role: 'note', ts: Date.now(), text: `Leffy will remember: ${ev.facts.map(f => f.fact).join(' · ')}` };
+    const note = { id: newId(), role: 'note', ts: Date.now(), text: `Remembered: ${ev.facts.map(f => f.fact).join(' · ')}` };
     chat.msgs.push(note); appendMsg(note, true); persist();
     ctx.reload?.();
   };
+  const onReset = () => { m.text = ''; updateMsg(m); };
+  let failKind = '';
   try {
-    res = await streamAsk(body, t => status(t), onDelta, onLearned);
+    res = await streamAsk(body, t => status(t), onDelta, onLearned, onReset);
   } catch (e) {
     if (e.status === 401) { asking = false; keepAwake(false); return; }
-    if (/^HTTP 5/.test(e.message) && !m.text) { status('Trying again'); try { res = await streamAsk(body, t => status(t), onDelta, onLearned); } catch { /* recover below */ } }
-    if (!res) { status('Getting your answer'); res = await recoverAnswer(m.rid); }
+    failKind = failureKind(e);
+    // The answer may have been saved while the connection dropped.
+    status('Getting your answer'); res = await recoverAnswer(m.rid, 3);
+    // Then one more try on its own, before he ever sees a failure.
+    if (!res) {
+      m.text = ''; updateMsg(m); status('Trying again');
+      try { res = await streamAsk({ ...body, rid: (m.rid = newId()) }, t => status(t), onDelta, onLearned, onReset); }
+      catch (e2) { failKind = failureKind(e2); res = await recoverAnswer(m.rid, 2); }
+    }
   }
   keepAwake(false);
   asking = false;
   try { localStorage.removeItem('kimon.pendingAsk'); } catch { /* private mode */ }
   if (res) finish(m, res);
   else {
+    // Counted, never the question itself (kimon-model.js chatFailedNote).
+    ctx.save('note', chatFailedNote(failKind || 'unknown'));
     m.pending = false; m.failed = true; updateMsg(m); persist(); followSoon(m);
     head.set('idle'); status();
     if (level === 'emergency') ctx.toast('No connection. If this is happening now: call 000.', 6000);
@@ -477,6 +603,7 @@ async function ask(m, image, level) {
 function finish(m, res) {
   m.pending = false; m.failed = false; m.answer = res.answer; m.text = res.answer.reply; m.saved = res.saved;
   updateMsg(m); persist();
+  if (autoRead()) say(res.answer.reply);
   if (head.state !== 'speaking') head.done(); else setTimeout(() => head.done(), 500);
   status(res.source?.kind === 'rules' ? 'Offline answer' : res.saved ? 'Saved to the record' : null);
   setTimeout(() => { if (!asking && !recording) status(); }, 3000);
@@ -493,7 +620,16 @@ function retry(m) {
   updateMsg(m); scrollDown(true); ask(m, images.get(m) || null, triage(m.ask).level);
 }
 
-async function streamAsk(body, onStage, onDelta, onLearned) {
+// The kind of failure, never any text: timeout, network, http-502, closed, server.
+function failureKind(e) {
+  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'timeout';
+  if (/^HTTP \d+/.test(e?.message || '')) return 'http-' + e.message.slice(5, 8);
+  if (/connection closed/.test(e?.message || '')) return 'closed';
+  if (e instanceof TypeError) return 'network';
+  return 'server';
+}
+
+async function streamAsk(body, onStage, onDelta, onLearned, onReset = () => {}) {
   const r = await fetch('/api/ask', {
     method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(190000),
@@ -515,6 +651,7 @@ async function streamAsk(body, onStage, onDelta, onLearned) {
       else if (ev.type === 'delta') onDelta(ev.text);
       else if (ev.type === 'answer') answer = ev;
       else if (ev.type === 'learned') onLearned(ev);
+      else if (ev.type === 'reset') onReset();
       else if (ev.type === 'error') throw new Error(ev.error);
     }
   }

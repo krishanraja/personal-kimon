@@ -25,6 +25,31 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
 
 ## What it does
 
+- **Who answers a chat message** (`public/js/chat-intent.js`, Dec 2026):
+  most of Kimon's chats were not medical questions, so each message is
+  sorted on the phone first. The red-flag rules still run first, and
+  anything they flag goes to Leffy.
+  - His own numbers ("My blood pressure", tablets, cholesterol, his letter,
+    "What is next?") are answered on the phone in well under a second, with
+    a card (`public/js/record-answer.js`). The answer is logged like any chat.
+  - "I feel fine" gets a quick reply and one tap to tell the family. A
+    symptom in his own words goes to Leffy and gets one tap to add it to his
+    symptom log.
+  - "Show me my doctor's report" opens the letter in his app (`/me?open=letter`).
+    "Log out" opens Settings; it never logs out by itself.
+  - Only real health questions get the open web (`needsWeb`); everything else
+    is answered from his record and the care guide, faster.
+- **Leffy never leaves a dead end**: the model has 75 seconds
+  (`ANSWER_BUDGET_MS` in `api/ask.js`), then the care guide answers. The phone
+  collects a saved answer and retries once on its own before it says Leffy
+  couldn't answer. Each failure writes one `chat-failed` note with the kind
+  of failure only, never the question. Like `load-failed`, it never counts as
+  his entry. Each answer's `source` records how long it took (`ms`) and
+  whether the web was offered.
+- **One reply, one More**: replies are two or three sentences. The full
+  answer, what to watch for, questions for the doctor ("Save for my doctor")
+  and sources open together under one "More". The header is one slim row,
+  with a switch to have replies read aloud.
 - **Ask Leffy**: a chat with Leffy, an animated Greek-Australian heart
   helper (`public/js/leffy.js`). Type, talk, or tap a predicted reply pill.
   Replies stream in as he "talks"; each one carries urgency, what to do, what

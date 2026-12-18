@@ -506,15 +506,15 @@ h1, h2, h3, .sit-line, .brand, .card h3, .mval, .tile-big, .stat b, .sheet-title
 /* ---------- Ask Leffy: chat ---------- */
 .view.chat-view { padding: 0; }
 .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.chat-head { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 2px 10px 10px 16px; border-bottom: .5px solid var(--line); }
-.lf-stage { position: relative; width: 52px; height: 52px; }
+.chat-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 2px 4px 2px 10px; border-bottom: .5px solid var(--line); }
+.lf-stage { position: relative; width: 36px; height: 36px; }
 .lf-halo { position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; }
 .chat:has(.leffy.listening) .lf-halo { border-color: var(--emergency); animation: halo 1.4s ease-out infinite; }
 .chat:has(.lf-stage .leffy.speaking) .lf-halo { animation: halo 1.8s ease-out infinite; }
 @keyframes halo { from { transform: scale(.92); opacity: .55; } to { transform: scale(1.18); opacity: 0; } }
-.chat-title { display: grid; align-content: center; gap: 1px; min-width: 0; min-height: 52px; line-height: 1.2; text-align: left; }
-.chat-title b { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
-.chat-title span { font-size: 13.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-title { display: grid; align-content: center; gap: 0; min-width: 0; min-height: 44px; line-height: 1.15; text-align: left; }
+.chat-title b { font-size: 16px; font-weight: 700; letter-spacing: -.02em; }
+.chat-title span { font-size: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-title span.idle { color: var(--accent); font-weight: 600; }
 .chat-title span.idle::after { content: " \203A"; }
 .chat-title:active span.idle { opacity: .6; }
@@ -574,7 +574,7 @@ h1, h2, h3, .sit-line, .brand, .card h3, .mval, .tile-big, .stat b, .sheet-title
 .dlist { list-style: none; display: grid; gap: 5px; }
 .dlist li { position: relative; padding-left: 16px; }
 .dlist li::before { content: ""; position: absolute; left: 2px; top: .6em; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, currentColor 40%, transparent); }
-.sys { align-self: center; max-width: 92%; text-align: center; font-size: 13px; line-height: 1.35; color: var(--ink-2); background: var(--accent-soft); border-radius: 14px; padding: 7px 12px; animation: msgIn .4s ease both; }
+.sys { align-self: center; max-width: 92%; text-align: center; font-size: 13px; line-height: 1.35; color: var(--ink-2); padding: 2px 12px; animation: msgIn .4s ease both; }
 .sys::before { content: "✦ "; color: var(--accent); }
 .rcard { background: var(--card); border-radius: 18px; padding: 12px 14px; display: grid; gap: 8px; box-shadow: var(--shadow); }
 .rcard.saved p { font-weight: 600; color: var(--routine); }
@@ -584,10 +584,28 @@ h1, h2, h3, .sit-line, .brand, .card h3, .mval, .tile-big, .stat b, .sheet-title
 .rrow small { display: block; color: var(--ink-3); font-size: 12.5px; margin-top: 2px; }
 .rrow.dup { opacity: .55; }
 .rcard .meta { font-size: 12.5px; color: var(--ink-3); }
+/* A card from his record under Leffy's reply (record-answer.js). */
+.rcard.rec { gap: 4px; max-width: 320px; border-radius: 22px; }
+.rec-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rec-fig { font-size: 26px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.rec-viz svg { display: block; }
+.rec-next { font-size: 15px; font-weight: 600; color: var(--ink); }
+.rcard.rec .pill { justify-self: start; margin-top: 4px; text-decoration: none; }
+.offer { justify-self: start; }
+p.offer.done { font-size: 14px; font-weight: 600; color: var(--routine); padding-left: 4px; }
+.chat-head #readAloud[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+/* Kimon's own chat: the larger text of his app. */
+body.k .chat-head .icon-btn { width: 48px; height: 48px; }
+body.k .chat-title { min-height: 48px; }
+body.as-kimon .bmore .pill, body.as-kimon .pill.offer, body.as-kimon .rcard .pill, body.as-kimon .bubble.failed .pill { min-height: 48px; }
+body.k .cm .bubble { font-size: 19px; line-height: 1.4; }
+body.k .spill { font-size: 16px; }
+body.k .rec-fig { font-size: 30px; }
 .dock { padding: 6px 12px 8px; display: grid; gap: 8px; }
-.suggest { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; overflow: hidden; margin: 0; padding: 1px 0; max-height: 108px; }
+.suggest { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; overflow: hidden; margin: 0; padding: 1px 0; max-height: 108px; }
 .suggest::-webkit-scrollbar { display: none; }
 .suggest:empty { display: none; }
+.suggest.start { max-height: 172px; }
 
 .spill { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--card); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); font-size: 15px; font-weight: 600; white-space: nowrap; line-height: 1; display: inline-flex; align-items: center; gap: 6px; animation: msgIn .35s cubic-bezier(.2, .8, .3, 1.1) both; }
 

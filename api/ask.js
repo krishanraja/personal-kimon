@@ -18,6 +18,14 @@ import { MED_CATALOG, strengthsOf } from '../public/js/med-catalog.js';
 import { liveResults, isoDay } from '../public/js/metrics.js';
 import { person } from '../public/js/people.js';
 import { roster } from '../lib/people.js';
+import { needsWeb } from '../public/js/chat-intent.js';
+
+// Leffy has this long to answer before the care guide answers instead. The
+// function itself may run 180 s (vercel.json); this leaves room to save the
+// reply and keeps the phone from waiting minutes (Krish, 18 Dec 2026: a
+// question ended in "That didn't come through").
+export const ANSWER_BUDGET_MS = 75000;
+const budgetMs = () => Number(process.env.ASK_BUDGET_MS) || ANSWER_BUDGET_MS; // tests set it lower
 
 const PII_KEYS = /medicare|address|street|phone|mobile|email|dob|birth|postcode|ihi|dva|insurance number/i;
 
@@ -50,7 +58,7 @@ export function patientContext(canon) {
     .filter(([k]) => !PII_KEYS.test(k) && k !== 'care_plan' && !k.startsWith('app_'))
     .map(([k, v]) => `${k}: ${v}${k === 'next_appointment' && isoDay(v) && isoDay(v) < melbDay(new Date()) ? ' (this date has passed; no new appointment is booked)' : ''}`).join('\n');
   const rows = (arr, n, fn) => (arr || []).slice(-n).map(fn).join('\n') || '(none recorded)';
-  const routine = /^(nudge-seen|habit|meds-taken|fact|concern|load-failed)$/;
+  const routine = /^(nudge-seen|habit|meds-taken|fact|concern|load-failed|chat-failed)$/;
   let habits = '(default plan)';
   try { habits = JSON.stringify(JSON.parse(canon.profile?.care_plan || '{}').habits || []); } catch { /* keep default */ }
   const labs = liveResults(canon.testResults || []).filter(t => !/blood pressure|\bBP\b/i.test(t.test));
@@ -78,7 +86,7 @@ export function systemPrompt() {
 Your character: a warm, steady Greek-Australian man who talks like a cardiologist who is also an old family friend. Kind, calm, a little playful when things are fine, never flippant about danger. You may use one Greek word now and then (such as "yia sou" or "siga siga"), at most once in a conversation, and never when something is urgent.
 
 How to reply (this is what makes you useful):
-- This is a chat. Reply like a person in a chat: short, warm, direct. Answer the question first, in plain words. A yes or no question gets "Yes" or "No" first. Never dodge.
+- This is a chat on a phone. Reply like a person in a chat: two or three short sentences, warm and direct. Answer the question first, in plain words. A yes or no question gets "Yes" or "No" first. Never dodge. Everything else goes in the lists and the full answer, which open under "More".
 - Talk to the person you are told is chatting, by their name now and then. Refer to Kimon exactly the way the "Who is chatting" section says, every time, in the reply, the lists and the suggested replies.
 - Give real advice, the way a cardiologist who is a close family friend would. Say what you would do in their place, and why.
 - Be specific to HIM: use his actual numbers, symptoms, medicines and history from his record and the knowledge bank.
@@ -93,7 +101,7 @@ How to reply (this is what makes you useful):
 - Australian context: Medicare, PBS, Victorian services (000, Victorian Virtual ED at vved.org.au, NURSE-ON-CALL 1300 60 60 24, healthdirect 1800 022 222). Kimon is in Melbourne and can dial them. Family members who are overseas cannot dial Australian numbers from abroad.
 
 Search the web like a thorough specialist would (this is what makes you better than a general chatbot: you know HIM, and you check what is current):
-- Search the open web for every question about his heart, symptoms, tests, results, medicines, treatments, costs, services, diet, exercise or daily life. Skip searching only for small talk, thanks, or a question answered entirely by his own record.
+- When you have web search, search the open web for the question about his heart, symptoms, tests, results, medicines, treatments, costs, services, diet, exercise or daily life. When you do not have it, answer from his record, the knowledge bank and the evidence corpus, and do not say you searched.
 - On a real health question, search at least twice: once for the latest evidence and guidelines (say the year, e.g. 2025 or 2026; Australian guidance first), and once for the practical side in Melbourne and Victoria (PBS listing and cost, Medicare rebates, public and private options, wait times, programs he could join). Read the best page in full with web fetch when a detail matters.
 - Today's date is in the message. Use it: prefer recent sources, say when something is new, and say when a source is old.
 - Weigh sources in this order: guideline bodies and government health sites; peer-reviewed trials and reviews; major hospitals, universities and heart charities; reputable news (only for what is new, and say it is news); patient forums and communities (only for what living with it is like, and say "people with this say", never as medical evidence). Ignore anything selling a product or a cure.
@@ -111,7 +119,7 @@ ${RESULTS_RULES}
 
 Reading age 12 (strict): short sentences, mostly under 15 words, everyday words. Explain any medical word in brackets the first time, e.g. "statin (a cholesterol-lowering pill)". Warm, calm and direct.
 
-Return ONLY a JSON object, no markdown fences, with exactly these keys, "reply" first. Hard limits: reply at most 110 words; every list item at most 25 words; at most 4 items per list; at most 8 evidence items.
+Return ONLY a JSON object, no markdown fences, with exactly these keys, "reply" first. Hard limits: reply at most 60 words; every list item at most 25 words; at most 4 items per list; at most 8 evidence items.
 {
   "reply": "Your chat message: the direct answer, specific to him, ending with one short question only if you need it.",
   "urgency": "routine" | "soon" | "urgent" | "emergency",
@@ -183,14 +191,14 @@ export function withSources(answer, webSources = []) {
   return answer;
 }
 
-export function fallbackAnswer(message, level, reasons, self = false) {
+export function fallbackAnswer(message, level, reasons, self = false, { slow = false } = {}) {
   const C = self ? CONTACTS_SELF : CONTACTS;
   const hits = level === 'routine' ? retrieve(message, 1) : [];
   const snippet = hits.length
     ? `${hits[0].heading}: ${hits[0].text.replace(/\[\^\d+\]/g, '').replace(/\s+/g, ' ').slice(0, 260).replace(/\s\S*$/, '')}...`
     : '';
   const reply = level === 'routine'
-    ? `I can't reach my full brain right now, so this is the closest part of his care guide. No warning signs in what you said. ${snippet}`.trim()
+    ? `${slow ? 'That one took me too long, so here is' : "I can't reach my full brain right now, so this is"} the closest part of ${self ? 'your' : 'his'} care guide. No warning signs in what you said. ${snippet}`.trim()
     : `${C[level].title}. ${reasons[0] || ''}. I'm offline right now, so this is from the warning-sign rules only.`;
   return {
     urgency: level, reply, headline: reply,
@@ -277,9 +285,15 @@ export default async function handler(req, res) {
     send({ type: 'stage', text: 'Checking the heart guide' });
     let answer, source, searches = 0, pages = 0;
     const rs = replyStream();
+    // The open web only for real health questions; his own numbers, how he
+    // feels and small talk come from his record and the care guide, faster.
+    const web = needsWeb(message, { patient: me.kimon, image: Boolean(image) });
+    const t0 = Date.now();
+    const budget = new AbortController();
+    const timer = setTimeout(() => budget.abort(), budgetMs());
     try {
       const out = await complete({
-        req,
+        req, web, effort: web || image ? 'medium' : 'low', signal: budget.signal,
         system: systemPrompt(),
         user: image ? [imageBlock(image), { type: 'text', text }] : text,
         onText: d => { if (d === null) rs.reset(); else { const add = rs.push(d); if (add) send({ type: 'delta', text: add }); } },
@@ -291,12 +305,16 @@ export default async function handler(req, res) {
         },
       });
       answer = withSources(clean(extractJson(out.text)), out.sources);
-      source = { kind: 'ai', model: out.model, web: out.tools, searches: out.searches || 0, searched: out.sources.length };
+      source = { kind: 'ai', model: out.model, web: out.tools, webOffered: web, searches: out.searches || 0, searched: out.sources.length, ms: Date.now() - t0 };
     } catch (e) {
-      answer = fallbackAnswer(message, maxLevel(rules.level, threadRules.level), (threadRules.reasons.length ? threadRules : rules).reasons, me.kimon);
-      console.error(JSON.stringify({ askFallback: e.code || 'ERR', message: String(e.message).slice(0, 200) }));
-      source = { kind: 'rules', reason: e.code === 'NO_AI' ? 'AI not configured' : 'AI unavailable: ' + e.message.slice(0, 120) };
-    }
+      const slow = e.code === 'ABORTED';
+      answer = fallbackAnswer(message, maxLevel(rules.level, threadRules.level), (threadRules.reasons.length ? threadRules : rules).reasons, me.kimon, { slow });
+      console.error(JSON.stringify({ askFallback: e.code || 'ERR', ms: Date.now() - t0, web, message: String(e.message).slice(0, 200) }));
+      source = { kind: 'rules', reason: slow ? 'slow' : e.code === 'NO_AI' ? 'AI not configured' : 'AI unavailable: ' + e.message.slice(0, 120), ms: Date.now() - t0, web };
+      // Whatever was streamed before the budget ran out is replaced.
+      send({ type: 'reset' });
+    } finally { clearTimeout(timer); }
+    console.log(JSON.stringify({ ask: source.kind, ms: source.ms, web, searches: source.searches || 0 }));
 
     // The model may raise urgency but never lower it below the red-flag rules.
     answer.urgency = maxLevel(answer.urgency, rules.level);

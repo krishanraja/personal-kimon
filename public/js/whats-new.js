@@ -9,6 +9,8 @@ import { createLeffy } from './leffy.js';
 import { fitScreen } from './fit.js';
 
 export const WHATS_NEW = [
+  { id: '2026-12-chat', icon: 'leffy', tone: 'fam', title: 'Leffy, quicker',
+    line: 'Ask about your blood pressure, tablets or letter and the answer is there at once. Tell him how you feel and one tap adds it to your record.', action: 'leffy' },
   { id: '2026-12-plan', icon: 'doctor', tone: 'bp', title: 'Your plan, and one go each morning',
     line: 'Today shows your cholesterol goal and the next step. After a reading, your tablets and one question follow.' },
   { id: '2026-12-leffy-web', icon: 'leffy', tone: 'fam', title: 'Leffy looks things up for you',

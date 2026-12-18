@@ -152,7 +152,14 @@ export function pendingNudge(canon) {
 // different days he was active, so a burst on one day is visible as such.
 // Notes the app writes by itself from his phone, never something he added.
 export const LOAD_FAILED = 'load-failed';
-export const APP_TAGS = [LOAD_FAILED];
+// A chat question that got no answer: one note with the kind of failure only
+// (timeout, network, http-502...), never the question, so failures can be counted.
+export const CHAT_FAILED = 'chat-failed';
+export const APP_TAGS = [LOAD_FAILED, CHAT_FAILED];
+export function chatFailedNote(kind) {
+  const k = String(kind || 'unknown').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'unknown';
+  return { tag: CHAT_FAILED, text: noteText('CHAT FAILED', { kind: k }) };
+}
 // The app's own bookkeeping in his profile (keys starting "app_", such as
 // what he has seen in What's new): never his entry, never "last added".
 export const isAppChange = c => c.tab === 'Profile' && /^app_/.test(String(c.key));

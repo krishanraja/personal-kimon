@@ -39,8 +39,8 @@ const DARK = process.argv.includes('--dark');
 const askLeffy = async (p, q, open = true) => {
   await p.locator('#msg').fill(q);
   await p.locator('#sendBtn').click();
-  await p.locator('[data-more="detail"]').last().waitFor({ timeout: 20000 });
-  if (open) await p.locator('[data-more="detail"]').last().click();
+  await p.locator('.cm.bot .bmeta').last().waitFor({ timeout: 20000 });
+  if (open) await p.locator('[data-more="all"]').last().click();
   await p.waitForTimeout(700);
 };
 const tap = async (p, sel) => {
@@ -89,6 +89,8 @@ export const STATES = [
   { app: 'me', scenario: 'demo', name: 'me-question', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-q]')) },
   { app: 'me', scenario: 'demo', name: 'me-adddoc', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-adddoc]')) },
   { app: 'me', scenario: 'demo', name: 'me-leffy', section: 'ask', chat: true, path: '/?full=1&leffy=1', go: async () => {} },
+  // Answered from his record on the phone, with a card (record-answer.js).
+  { app: 'me', scenario: 'demo', name: 'me-leffy-record', section: 'ask', chat: true, path: '/?full=1&leffy=1', go: async p => askLeffy(p, 'My blood pressure', false) },
   { app: 'me', scenario: 'demo', name: 'me-leffy-answer', section: 'ask', chat: true, path: '/?full=1&leffy=1', go: async p => askLeffy(p, 'What does my calcium score mean?') },
   // The family app
   { app: 'family', scenario: 'demo', name: 'fam-record', section: 'record', go: async () => {} },

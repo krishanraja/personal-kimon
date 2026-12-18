@@ -101,7 +101,7 @@ export function historyEvents(canon, { him = 'Kimon' } = {}) {
       const prev = concerns.get(q);
       if (prev) { prev.count++; if (n.tsUTC > prev.ts) Object.assign(prev, { key: k, ts: n.tsUTC, urgency, answer: firstSentence(answer) }); }
       else concerns.set(q, { key: k, ts: n.tsUTC, kind: 'concern', title: 'You asked', detail: clip(q, 90), concern: q, urgency, answer: firstSentence(answer), count: 1 });
-    } else if (/^(habit|meds-taken|nudge-seen|load-failed)$/.test(n.tag)) {
+    } else if (/^(habit|meds-taken|nudge-seen|load-failed|chat-failed)$/.test(n.tag)) {
       continue; // routine taps (summarised on the Dad tab) and the app's own load notes
     } else if (n.tag === 'fact') {
       if (/^FACT REMOVED:/.test(text)) continue;

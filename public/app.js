@@ -352,7 +352,7 @@ function listen(onText, onState) {
 const isKimon = () => session.role === 'kimon';
 function openAsk(text) { go('ask'); sendToChat(text); }
 function buildChat() {
-  mountChat($('#chat'), { canon: () => canon, role: () => session.role, who, me, people: () => store.get('people', []), choose: id => choose(id, { reload: true }), save, toast, listen, openSheet, showLogin, reload: () => loadCanon(), setSomeone });
+  mountChat($('#chat'), { canon: () => canon, role: () => session.role, who, me, people: () => store.get('people', []), choose: id => choose(id, { reload: true }), save, toast, listen, openSheet, showLogin, reload: () => loadCanon(), setSomeone, openSettings: () => settingsSheet() });
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkPending(); });
 

@@ -86,9 +86,13 @@ test("Leffy is told today's date in Melbourne, outside the cached system prompt"
   assert.doesNotMatch(systemPrompt(), /Today is/);
 });
 
-test('the system prompt asks for open-web search by default, proactivity and the full answer', () => {
+// Krish, 18 Dec 2026: the web only when the question needs it (chat-intent.js
+// needsWeb); with it, search properly; without it, never claim a search.
+test('the system prompt searches the open web when it has it, proactivity and the full answer', () => {
   const s = systemPrompt();
-  assert.match(s, /Search the open web for every question/);
+  assert.match(s, /When you have web search, search the open web/);
+  assert.match(s, /When you do not have it, answer from his record/);
+  assert.match(s, /reply at most 60 words/);
   assert.match(s, /search at least twice/);
   assert.match(s, /"alsoKnow"/);
   assert.match(s, /"detail"/);

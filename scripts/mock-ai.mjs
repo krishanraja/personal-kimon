@@ -82,7 +82,16 @@ function chat(msg, image, who) {
   };
 }
 
-export async function mockComplete({ system, user, onProgress = () => {}, onText = () => {}, web }) {
+export async function mockComplete({ system, user, onProgress = () => {}, onText = () => {}, web, signal = null }) {
+  // MOCK_AI_SLOW=ms: the model takes this long, so the answer budget can be
+  // tested. It stops when the caller's budget runs out, as the real one does.
+  if (process.env.MOCK_AI_SLOW) {
+    await new Promise((resolve, reject) => {
+      const t = setTimeout(resolve, +process.env.MOCK_AI_SLOW);
+      signal?.addEventListener('abort', () => { clearTimeout(t); reject(Object.assign(new Error('time budget reached'), { code: 'ABORTED' })); });
+    });
+  }
+  globalThis.__mockLastWeb = web; // for tests: was the web offered?
   const { msg, image, text: prompt } = latest(user);
   let out, searched = false;
   if (/"paras":/.test(system)) {

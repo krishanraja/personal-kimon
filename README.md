@@ -5,6 +5,11 @@ through a severe coronary artery calcification finding and the cardiology
 pathway, mostly from overseas. Live at **https://laurenthermos.com**
 (Vercel project `kimon`), behind one family passcode (Vercel env `ACCESS_CODE`).
 
+**What it is here to achieve** ([North Star](docs/NORTH_STAR.md)): everyone in
+the family knows where his care stands and what to ask next, and Kimon adds to
+his own record himself, every week. A change earns its place by making that
+more likely. The latest reading and the one next step are in [NOW.md](NOW.md).
+
 ## Who sees what
 
 One passcode for everyone. After it, the phone asks once who is using it:
@@ -55,18 +60,27 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
   Replies stream in as he "talks"; each one carries urgency, what to do, what
   to watch for, questions for the doctor and its sources. Grounded in his
   live record, the knowledge bank and `knowledge/cac-evidence-corpus.md`,
-  and he searches the open web for each health question (from Melbourne, at
-  least twice: latest evidence, and local practical details). Under each
+  and he searches the open web for real health questions only (from Melbourne,
+  at least twice: latest evidence, and local practical details). Under a
   reply: "Also worth knowing" (up to 3 things nobody asked, hidden when the
-  reply is urgent) and a "Full answer" of up to 400 words. Links show only
+  reply is urgent), with the full answer behind "More". Links show only
   for pages he actually retrieved; a short block list keeps out known
   misinformation sites (`lib/ai.js`).
   Every message and reply is logged to the sheet (`Notes`, tag `concern`).
-- **Photo of a test result**: camera or photo library, from Kimon's home,
-  the chat, or Results. The photo is shrunk on the phone, read by the model,
+- **Add a document or a photo of a result**: Kimon's Health tab has "Add a
+  document" (a photo, a screenshot or a PDF); the family app adds a photo from
+  the chat or Results. A photo is shrunk on the phone, read by the model,
   shown back for checking, and only the confirmed rows are written to
   `TestResults` (noted "From a photo, read by AI"). Rows already in the
-  record are flagged and skipped. The photo itself is not stored.
+  record are flagged and skipped. The file itself is not stored.
+- **Documents by email** (`api/inbox.js`): Kimon forwards a doctor's email to
+  a private address shown only in his own app. An n8n workflow checks that the
+  mail is really his and passes on up to 4 PDFs or photos. Each one waits on
+  Today as "Check your document"; nothing is filed until he taps Save.
+- **Think it through** (`api/think.js`): a short write-up, on demand, that
+  connects what the record already shows (`public/js/picture-model.js`). A
+  paragraph that breaks a wording rule is dropped, and the model can never
+  lower the red-flag level.
 - **Knowledge bank** (`public/js/knowledge-bank.js`): rebuilt from the whole
   sheet on every read, so it never forgets older entries. Derived knowledge
   (symptom timelines, habits and tablets kept, result trends, check-in
@@ -146,7 +160,7 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
 - **Kimon's own app (`/me`)**: big text. One small thing a day from the care
   plan, tick tablets, log a symptom any time (red flags show "Call 000"), a
   weekly 5-question body check designed for honest answers, "Tell the family"
-  by voice, and "Photo of a result". Everything he logs is shared with family.
+  by voice, and "Add a document". Everything he logs is shared with family.
 - Voice: recorded on the phone, transcribed on the server (OpenAI
   gpt-4o-transcribe, then whisper-1, then AI Gateway).
 - No page scrolling: every screen fits the phone. The chat thread is the one
@@ -181,6 +195,9 @@ secret; the previous Muse build baked it into the page, this one does not.
 | `SHEET_API_URL` | no | defaults to the live Apps Script `/exec` URL |
 | `ANTHROPIC_API_KEY` | no | if set, Ask calls Anthropic directly |
 | `AI_GATEWAY_API_KEY` | no | otherwise Vercel AI Gateway via the deployment's OIDC token |
+| `ANTHROPIC_MODEL`, `AI_GATEWAY_MODEL` | no | override the default model on either route |
+| `INBOX_SECRET` | no | the key the n8n workflow sends to `/api/inbox`; without it the inbox is off |
+| `BESIDE_INBOX_ADDRESS` | no | the address Kimon forwards emails to, shown only to his login; never written in this repo |
 
 With no AI reachable, Leffy still answers from the triage rules and care guide.
 
@@ -189,6 +206,8 @@ With no AI reachable, Leffy still answers from the triage rules and care guide.
 ```
 npm test                                             # unit tests
 node scripts/simulate.mjs                            # a month of Kimon + family use, checked row by row
+node scripts/visual.mjs                              # every screen at every size; 0 problems before anything is shown (needs Playwright)
+SHEET_API_SECRET=... node scripts/north-star.mjs     # this week's North Star count, counts only (read-only)
 MOCK_SHEET=1 MOCK_AI=1 node scripts/dev-server.mjs   # app on :3000, passcode "local"
 ```
 

@@ -10,14 +10,23 @@
   list from Vercel env `PEOPLE` (also returned by login).
 - `GET /api/canon` returns the whole sheet canon (shape below); chat notes come without their stored DATA.
 - `POST /api/write {action, payload, by}` proxies one sheet write (actions below). A Kimon session is always
-  written as "Kimon".
+  written as "Kimon". Actions: `checkin`, `note`, `testResult`, `question`, `gap`, `profile`, `condition`,
+  `medication`, `reading`.
 - `POST /api/ask {message, thread[{role:'user'|'leffy', text}], threadId, rid, by, calls?, image?{data, type}}` streams
-  NDJSON: `stage` progress, `delta` reply text as it is written, one `answer`, then `learned` when new facts
-  were saved. `answer` = `{urgency, reply, doNow[], watchFor[], askTheDoctor[], evidence[{point, ref, title, url}],
-  usedFromRecord[], replies[], learned[{topic, fact, replaces}], results[], limits}`.
+  NDJSON: `stage` progress, `delta` reply text as it is written (a `reset` withdraws a half-written reply when
+  the care guide takes over), one `answer`, then `learned` when new facts were saved. `answer` = `{urgency, reply, doNow[], watchFor[], askTheDoctor[], evidence[{point, ref, title, url}],
+  alsoKnow[{point, ref}], detail, usedFromRecord[], replies[], learned[{topic, fact, replaces}], results[], limits}`.
 - `GET /api/answer?rid=` recovers a reply the phone missed.
 - `POST /api/photo {image:{data, type}}` returns `{kind, summary, unreadable, results[{date, test, result, lab,
-  notes, duplicate, dateGuessed}]}`. Saves nothing; the phone writes confirmed rows with `testResult`.
+  notes, duplicate, dateGuessed}]}`, plus Leffy's read of it. Also takes a PDF. Saves nothing; the phone writes
+  confirmed rows with `testResult`.
+- `POST /api/think {whose?}` returns `{paras[], ask, urgency, source, top[]}`, the "Think it through" write-up.
+  Saves nothing.
+- `POST /api/transcribe {audio, mediaType}` returns `{text, model, via}`.
+- `GET /api/version` returns `{ok, version}`, the live commit. No login.
+- `POST /api/inbox {messageId, subject, receivedAt, files[{name, type, data}]}`: for the n8n workflow only, with
+  the `X-Beside-Key` header equal to `INBOX_SECRET`. Up to 4 PDFs or photos, each held as an `inbox-pending` note
+  until Kimon saves it.
 
 Knowledge bank facts are `note` rows tagged `fact`: `FACT: <text>\nDATA: {"topic","from","replaces?"}`, and
 `FACT REMOVED: <text>\nDATA: {"removes"}` when someone taps Forget.
@@ -33,7 +42,7 @@ Auth: `secret` param (GET) or field (POST). Source of truth: `apps-script/Code.g
   `note {text, tag?}`, `testResult {date, test, result, lab?, notes?}`,
   `question {id?, question?, askWhom?, priority?, status?, answer?}`,
   `gap {id?, gap?, whatAnswersIt?, stepToClose?, status?}`,
-  `profile {key, value}`, `condition {name, ...}`, `medication {name, ...}`
+  `profile {key, value}`, `condition {name, ...}`, `medication {name, ...}`, `reading {...}` (home blood pressure)
 
 Check-in enums: chest none|sometimes|often · breath none|on-exertion|at-rest ·
 walking same|less|much-less · energy normal|lower|very-low ·

@@ -1,5 +1,7 @@
 # HANDOVER: for the next AI taking over
 
+Start with `NOW.md` (state and the one next step), then `README.md`. This file is the dated build log, newest first: each section was true on its date. Everything under "What is BROKEN / disputed" and "Immediate next steps" (13 October) describes the retired Muse build and needs no action. Work since 7 December is in `now-notes/`.
+
 ## 2026-12-07 update
 
 Read now-notes/2026-12-07-health-and-larger-text.md. The render check now covers larger text (300x649, 260x563 and `--text 1.3`), dark theme (`--dark`) and WCAG AA contrast; keep them all green. The app is one light design: never remove `data-theme="light"` or `color-scheme: only light`. The email forwarding address is the server setting `BESIDE_INBOX_ADDRESS`, never written in the repository.
@@ -15,7 +17,7 @@ Krish approved one screen system as mocks on 5 Dec (docs/design/2026-12-05-app-s
 - `node scripts/visual.mjs` stays the gate: 0 problems at all 7 sizes before anything is shown. Its anatomy rules (prefixed `anatomy-`) enforce the shell on every screen; read docs/design/2026-12-05-app-shell/BUILD-NOTES.md before changing a screen.
 - Lists page only through the shell pager. Mark the list `data-deck` (fit.js draws the pages), or pass `pages: { n, page, go }` to Kimon's `frame()` when a screen pages itself. `pagerHtml()` in shell.js draws the buttons.
 
-## 2026-12-04 update (calm reskin and the picture, branch claude/calm-reskin-insight, awaiting Krish's yes)
+## 2026-12-04 update (calm reskin and the picture, merged to main 6 Dec, pull request #24)
 - No scroll anywhere but the chat thread: `public/js/fit.js` pages `[data-deck]`
   containers (Back, Next, "3 to 5 of 12", swipe, arrow keys) and drops
   `data-shed="1"`, then "2"... on short screens. Text never shrinks; the old

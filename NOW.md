@@ -46,9 +46,9 @@ Older entries are in `docs/history/LOG.md`.
 - In the same read, Leffy's side: Kimon's chats, `chat-failed` notes and their kinds, `ms` per answer, and symptom or family notes made from chat. If there are `chat-failed` notes, Krish gives the Vercel connector access to the project so the logs can be read.
 - Hold: the email route had carried no real document when last checked on 3 December. Clears when Kimon forwards one doctor's email to the address in Health, Add a document. Krish asks him; the proof is an `inbox-pending` note in the sheet. The same document is the first live check that the model fills Leffy's read.
 - Hold: a one-off correction of a few stale cells in the live sheet needs Krish's yes or no (listed in `now-notes/2026-12-03-check-up.md`). Whether it has been done since is unverified (2026-12-21).
-- For Krish: the North Star's second line names his cardiologist, but routine cardiology follow-up has ended and his GP manages his care now. Its date is 31 December, so the line needs a new wording or a "missed" by then. Only Krish changes it.
+- For Krish: the North Star's second line depends on one named kind of doctor, and that no longer matches who looks after him. Its date is 31 December, so it needs new wording or is recorded as missed on that day. Only Krish changes it.
 - Signs the doctor list is in use: a `doctor-asked` note, an answer to the appointment question, or a photo of the result. None is recorded here yet; read for them on 24 December.
-- North Star check (2026-12-21): recalibration proposed. The weekly count is above its last ladder step, while the second line depends on a cardiologist who no longer follows him; naming his GP instead would make it reachable. Krish decides.
+- North Star check (2026-12-21): recalibration proposed. The weekly count is above its last ladder step, while the second line cannot be met as worded; naming the doctor who sees him now would make it reachable. Krish decides.
 
 ## Read next
 

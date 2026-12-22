@@ -1,14 +1,14 @@
 # HANDOVER: for the next AI taking over
 
-Start with `NOW.md` (state and the one next step), then `README.md`. This file is the dated build log, newest first: each section was true on its date. Everything under "What is BROKEN / disputed" and "Immediate next steps" (13 October) describes the retired Muse build and needs no action. Work since 7 December is in `now-notes/`.
+Start with `NOW.md` (state and the one next step), then `README.md`. This file is the dated build log, newest first: each section was true on its date. Everything under "What is BROKEN / disputed" and "Immediate next steps" (13 October) describes the retired Muse build and needs no action. Work since 7 December is in `docs/history/now-notes/`.
 
 ## 2026-12-07 update
 
-Read now-notes/2026-12-07-health-and-larger-text.md. The render check now covers larger text (300x649, 260x563 and `--text 1.3`), dark theme (`--dark`) and WCAG AA contrast; keep them all green. The app is one light design: never remove `data-theme="light"` or `color-scheme: only light`. The email forwarding address is the server setting `BESIDE_INBOX_ADDRESS`, never written in the repository.
+Read docs/history/now-notes/2026-12-07-health-and-larger-text.md. The render check now covers larger text (300x649, 260x563 and `--text 1.3`), dark theme (`--dark`) and WCAG AA contrast; keep them all green. The app is one light design: never remove `data-theme="light"` or `color-scheme: only light`. The email forwarding address is the server setting `BESIDE_INBOX_ADDRESS`, never written in the repository.
 
 ## 2026-12-05 update (the approved app shell, built into both apps; merged to main 6 Dec, pull request #24, live)
 
-Krish approved one screen system as mocks on 5 Dec (docs/design/2026-12-05-app-shell: SYSTEM.md, the mocks, APPROVAL.md), and it is now built into both apps. Read now-notes/2026-12-05-app-shell.md first. Where things live:
+Krish approved one screen system as mocks on 5 Dec (docs/design/2026-12-05-app-shell: SYSTEM.md, the mocks, APPROVAL.md), and it is now built into both apps. Read docs/history/now-notes/2026-12-05-app-shell.md first. Where things live:
 - `public/shell.css`: the shell styles, `sh-` prefix, scoped to `body.sh`; `body.sh.k` is Kimon's larger sizes.
 - `public/js/shell.js`: `tile()`, `shell()` (used by /me), `paginate()` (fills page 1 while tiles fit whole; the rest go behind the segmented pager).
 - `public/js/frame.js`: the family app's bar (title, chip, back, primary action). Every family screen calls `setFrame({ el: root, ... })`; a view that is not showing leaves it alone.

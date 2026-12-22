@@ -1,0 +1,3 @@
+Status: Tests and the simulation run on every pull request and on main (228 tests, 33 simulation checks), because a merge deploys the live app. The 12 older notes were checked against NOW.md and moved to docs/history/now-notes; one small check they still held was added to the 24 December read. The app itself is unchanged.
+Next: On or after 24 December, a session with the Google Sheets connector reads the week of 17 to 23 December and writes the counts into NOW.md.
+North Star check (2026-12-22): recalibration proposed. The weekly count is above its last ladder step, while the second line cannot be met as worded and is dated 31 December; Krish decides.

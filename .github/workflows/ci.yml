@@ -1,0 +1,35 @@
+name: CI
+
+# The checks this repository already had, run on every pull request and on main.
+# Merging to main deploys the live app, so nothing should merge without them.
+# Uses invented data and a scripted model: no secret, no Sheet, no paid call.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      - name: A session from sign-in to saved rows, in the emulator
+        run: node scripts/simulate.mjs

@@ -2,7 +2,7 @@
 repo: krishanraja/personal-kimon
 product: Beside
 as_of: 2026-12-22
-head: 8c588de
+head: see git log
 lifecycle: live
 production_url: none
 state_doc: README.md
@@ -26,7 +26,7 @@ One family. It shows what an evidence-first companion app looks like when the st
 
 <!-- north-star-state {"week_of": "2026-12-14", "week_target": 4, "current": 7, "current_as_of": "2026-12-17", "current_source": "Live sheet rows attributed to Kimon by the server, counted by weeklyKimonEntries rules (read via the Google Sheets connector)", "urgency": 1, "urgency_reason": "at or above this week's target"} --> **North Star number: U1, on pace.** 7 of 4, ahead by 3, Monday to Thursday. Times a week Kimon adds something to Beside himself: 7 entries on 4 days so far in the week of 14 December (4 readings, 3 tablet ticks); 12 in the week of 7 December against a target of 3. He has typed a blood pressure reading on 43 of 44 days since 4 November, but check-ins, quick questions and Leffy have nearly stopped. One proposal a week that would raise the ceiling.
 
-Lifecycle: live. Production serves the latest merge to `main`, krishanraja/personal-kimon#31 (`/api/version` read 21 December). The email route for documents is built and switched on; when it was last checked, on 3 December, no email had come through it. The detail is in `README.md`.
+Lifecycle: live. Production serves the latest merge to `main`; `/api/version` gives the live commit, so no pull request is named here. On 22 December the latest production deployment was the head of `main`. The email route for documents is built and switched on; when it was last checked, on 3 December, no email had come through it. The detail is in `README.md`.
 
 ## What changed recently
 

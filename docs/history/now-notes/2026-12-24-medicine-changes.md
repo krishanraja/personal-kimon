@@ -24,6 +24,7 @@
 - `npm test`: 249 of 249, with new tests in `test/med-log.test.js` and `test/med-feel.test.js`.
 - `node scripts/simulate.mjs`: 34 of 34. The new step sends the same change twice and finds one note.
 - End to end in a browser on the stand-in sheet (scratch script): 12 of 12, covering a change, undo, two changes offline with a reload between them, and adding a medicine.
+- `node scripts/visual.mjs`: all 47 states at all 9 sizes, 0 problems (run per state, four at a time, light theme only). Six new states cover the medicine screens.
 - The live sheet was not read or written.
 
 **North Star check (2026-12-24):** aims at both lines. One-tap feelings and quicker medicine changes make it easier for him to add to his own record; the before and after counts give his doctor something specific to read. The weekly number was not measured in this session.

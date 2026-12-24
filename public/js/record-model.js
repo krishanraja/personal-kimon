@@ -103,6 +103,10 @@ export function historyEvents(canon, { him = 'Kimon' } = {}) {
       else concerns.set(q, { key: k, ts: n.tsUTC, kind: 'concern', title: 'You asked', detail: clip(q, 90), concern: q, urgency, answer: firstSentence(answer), count: 1 });
     } else if (/^(habit|meds-taken|nudge-seen|load-failed|chat-failed)$/.test(n.tag)) {
       continue; // routine taps (summarised on the Dad tab) and the app's own load notes
+    } else if (n.tag === 'meds-state') {
+      ev.push({ key: k, ts: n.tsUTC, kind: 'note', title: 'Medicine change', detail: clip(noteSummary(n).replace(/^MEDICINE CHANGE:\s*/, '').replace(/\. List now:[\s\S]*$/, ''), 90) });
+    } else if (n.tag === 'feeling') {
+      ev.push({ key: k, ts: n.tsUTC, kind: 'note', title: `How ${him} felt`, detail: clip(noteSummary(n).replace(/^FEELING:\s*/, ''), 90) });
     } else if (n.tag === 'fact') {
       if (/^FACT REMOVED:/.test(text)) continue;
       ev.push({ key: k, ts: n.tsUTC, kind: 'note', title: 'Leffy learned', detail: clip(text.split('\nDATA: ')[0].replace(/^FACT:\s*/, ''), 90) });

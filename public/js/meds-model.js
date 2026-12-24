@@ -6,6 +6,7 @@ import { readPlan } from './kimon-model.js';
 import { facts } from './knowledge-bank.js';
 import { parseDate } from './metrics.js';
 import { NOT_DAILY } from './med-catalog.js';
+import { applyMed, medDiff, stateNote, melbDayOf } from './med-log.js';
 export { NOT_DAILY };
 
 export const MED_STATUS = { current: 'current', stopped: 'stopped', unconfirmed: 'unconfirmed', removed: 'removed', superseded: 'superseded' };
@@ -94,6 +95,22 @@ export function medsContext(canon) {
 // taken daily (one taken only before a scan was once recorded as daily).
 export function dailyMeds(canon = {}) {
   return currentMeds(canon).current.filter(m => !NOT_DAILY.includes(m.when));
+}
+
+// The whole list as it stands: what he takes, what he is not sure about and
+// what he stopped. Saved with every change and every "this list is right".
+export function medState(canon = {}) {
+  const m = currentMeds(canon);
+  return [...m.current, ...m.unconfirmed, ...m.stopped].map(x => ({ name: x.name, dose: x.dose, when: x.when, status: x.status }));
+}
+// The note for one medicine write, worked out from the list before it: what
+// changed, and the full list after. Null when nothing about it is different.
+export function medChangeNote(canon = {}, p = {}, now = new Date()) {
+  const rows = canon.medications || [];
+  const changes = medDiff(rows, p);
+  if (!changes.length) return null;
+  const day = melbDayOf(now);
+  return stateNote({ name: String(p.name).trim(), changes, on: p.on || day, fix: !!p.fix, state: medState({ ...canon, medications: applyMed(rows, p, day) }) });
 }
 
 // A medicine row as Kimon sees it, e.g. "Medicine A (synthetic) · 10 mg · night".

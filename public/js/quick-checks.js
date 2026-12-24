@@ -7,6 +7,7 @@
 import { noteData, noteSummary, melbDay, TAGS, tabletDays, liveNotes } from './kimon-model.js';
 import { MED_CATALOG } from './med-catalog.js';
 import { currentMeds, dailyMeds } from './meds-model.js';
+import { medFeel } from './med-feel.js';
 import { bpSeries, fmtDate, parseDate, lipidMed, extract } from './metrics.js';
 
 export const QUICK_TAG = 'quick-check';
@@ -202,6 +203,25 @@ export function quickChecks(canon = {}, now = new Date()) {
     });
   }
 
+  // 6b. How he has felt since his latest medicine change, once it has had
+  // some days to show: from day 4 to day 21, asked once per change. Not when
+  // the aches question above already asks about the same change.
+  const g = medFeel(canon, now)[0];
+  if (g && g.after.days >= 4 && ago(g.ts) <= 21 * DAY) {
+    const id = `felt:${g.id}`;
+    const aches = lm?.doseChange && g.changes.some(c => c.name === lm.name && c.to === lm.doseChange.to) && parseFloat(lm.doseChange.to) > parseFloat(lm.doseChange.from);
+    if (!aches && !done.has(id)) out.push({
+      id, kind: 'felt', title: 'Since your change',
+      q: `${g.words} on ${fmtDate(g.day)}. How have you felt since?`,
+      opts: [
+        { k: 'better', label: 'Better', writes: [] },
+        { k: 'same', label: 'About the same', writes: [] },
+        { k: 'worse', label: 'Not as good', writes: [], then: 'symptom' },
+        { k: 'unsure', label: "I'm not sure", writes: [] },
+      ],
+    });
+  }
+
   // 7. The cholesterol re-check: his last LDL came before the medicine, or
   // is more than 8 weeks old. "Booked" asks again in 4 weeks, "Not yet" in 2.
   if (lm) {
@@ -271,7 +291,7 @@ export function quickChecks(canon = {}, now = new Date()) {
 // in question slip out of the week and out of his memory soonest.
 // The appointment first: it is what the family and his doctor need most.
 // Muscle aches come next: they matter most while the new dose is fresh.
-const FIRST = { appointment: -1, tablets: 0, aches: 0.5, cholesterol: 0.8, medicine: 1, record: 2, visit: 3 };
+const FIRST = { appointment: -1, tablets: 0, aches: 0.5, felt: 0.6, cholesterol: 0.8, medicine: 1, record: 2, visit: 3 };
 export function todaysQuestion(canon = {}, now = new Date()) {
   const today = melbDay(now);
   if ((canon.notes || []).some(n => n.tag === QUICK_TAG && n.by === 'Kimon' && melbDay(n.tsUTC) === today)) return null;

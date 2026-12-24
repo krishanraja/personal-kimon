@@ -3,11 +3,12 @@
 // is one Profile value. Pure functions, no DOM; unit tested.
 import { triage } from './triage.js';
 import { bpInsight } from './metrics.js';
+import { MED_STATE_TAG } from './med-log.js';
 
 export const TAGS = {
   removed: 'removed',
   symptom: 'symptom-log', check: 'body-check', habit: 'habit', meds: 'meds-taken',
-  talk: 'kimon-says', nudge: 'nudge', seen: 'nudge-seen',
+  feeling: 'feeling', talk: 'kimon-says', nudge: 'nudge', seen: 'nudge-seen',
 };
 
 export const SYMPTOMS = [
@@ -21,6 +22,10 @@ export const SYMPTOMS = [
 ];
 export const WHEN = [['now', 'Right now'], ['today', 'Earlier today'], ['week', 'This week']];
 export const SEVERITY = [['mild', 'Mild'], ['moderate', 'Moderate'], ['bad', 'Bad']];
+
+// How he feels today, in one tap: the plain counterpart to a symptom, so a
+// good day is recorded as well as a bad one.
+export const FEELINGS = [['good', 'Good'], ['ok', 'So-so'], ['poor', 'Not good']];
 
 // Weekly body check: specific, countable, with an honest "not sure".
 export const BODY_CHECK = [
@@ -155,7 +160,9 @@ export const LOAD_FAILED = 'load-failed';
 // A chat question that got no answer: one note with the kind of failure only
 // (timeout, network, http-502...), never the question, so failures can be counted.
 export const CHAT_FAILED = 'chat-failed';
-export const APP_TAGS = [LOAD_FAILED, CHAT_FAILED];
+// The record of a medicine change is written beside the change itself, which is
+// already counted, so it never counts a second time.
+export const APP_TAGS = [LOAD_FAILED, CHAT_FAILED, MED_STATE_TAG];
 export function chatFailedNote(kind) {
   const k = String(kind || 'unknown').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'unknown';
   return { tag: CHAT_FAILED, text: noteText('CHAT FAILED', { kind: k }) };

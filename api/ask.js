@@ -58,7 +58,7 @@ export function patientContext(canon) {
     .filter(([k]) => !PII_KEYS.test(k) && k !== 'care_plan' && !k.startsWith('app_'))
     .map(([k, v]) => `${k}: ${v}${k === 'next_appointment' && isoDay(v) && isoDay(v) < melbDay(new Date()) ? ' (this date has passed; no new appointment is booked)' : ''}`).join('\n');
   const rows = (arr, n, fn) => (arr || []).slice(-n).map(fn).join('\n') || '(none recorded)';
-  const routine = /^(nudge-seen|habit|meds-taken|fact|concern|load-failed|chat-failed)$/;
+  const routine = /^(nudge-seen|habit|meds-taken|fact|concern|load-failed|chat-failed|meds-state)$/;
   let habits = '(default plan)';
   try { habits = JSON.stringify(JSON.parse(canon.profile?.care_plan || '{}').habits || []); } catch { /* keep default */ }
   const labs = liveResults(canon.testResults || []).filter(t => !/blood pressure|\bBP\b/i.test(t.test));
@@ -77,6 +77,7 @@ export function patientContext(canon) {
     rows(nextQuestions(canon), 8, q => `- [${q.topic}] "${q.ask}" Why: ${q.why}`),
     'When he asks what to do next, or what to ask his doctor, start from this list in this order, and say he can tick "I asked this" in For my doctor. If his doctor\'s advice he reports is vague, say plainly what is still unknown and give the exact question that would settle it.',
     '## Knowledge bank (distilled from every entry since records began)', bankText(leffyBank(canon)),
+    'Rule for "Around his medicine changes": those are counts of days before and after, nothing more. Give them as counts, say that close in time does not show one led to the other, and send the question to his doctor or pharmacist. Never suggest starting, stopping or changing a medicine.',
   ].join('\n');
 }
 

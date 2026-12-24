@@ -107,6 +107,20 @@ straight in as Kimon. Changing `ACCESS_CODE` logs every phone out.
   It also says, in one line, how his blood pressure has held over the month
   since his last medicine stop or restart (dose changes count, test-only
   medicines do not); the Saved screen and the family card use the same line.
+- **Changing a medicine (`/me`, Medicines)**: tap a medicine, tap what is
+  different (taking it or not, strength, time of day, since when), Save. Undo
+  is on the Saved screen, and "Fix a mistake" corrects the list without
+  counting as a change. Every save writes two things: the medicine row, and a
+  `meds-state` note with the change and the whole list after it
+  (`public/js/med-log.js`). Changes made offline are kept on the phone and sent
+  in the order he made them.
+- **Changes and how I felt (`/me`, Medicines)**: his medicine changes on one
+  line of days with his symptoms, and for each change the days he noted a
+  symptom before and after, over up to 28 days (`public/js/med-feel.js`).
+  Symptoms, check-ups and the one-tap "How do you feel today?" are saved with
+  what he was taking and his latest change. The same counts go to Leffy, the
+  family's "What Leffy knows" and the text he shares with his doctor. They are
+  counts only: nothing here says a medicine caused anything.
 - **Letters and results (`/me`, Health)**: every letter and result in his
   record, newest first, worked out by `documents()` in
   `public/js/record-model.js`. Rows imported from a letter (ids `doc-...`) are

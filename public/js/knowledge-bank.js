@@ -8,6 +8,7 @@
 //            "fact" (one row per fact, newest wins).
 // Pure functions, no DOM; runs in the browser, on the server and in tests.
 import { TAGS, SYMPTOMS, BODY_CHECK, noteData, noteSummary, melbDay, tabletDays } from './kimon-model.js';
+import { feelLines } from './med-feel.js';
 import { extract, MEASURES, dateKey, fmtDate, liveResults, bpSeries, bpInsight, bpLines } from './metrics.js';
 
 export const FACT_TAG = 'fact';
@@ -140,7 +141,7 @@ export function bank(canon = {}, now = new Date()) {
     recent: bpAll.slice(0, 14), lines: bpLines(bpInsight(canon, now)),
   } : null;
   return {
-    bp, facts: facts(canon), symptoms: symptomTimeline(canon, now), adherence: adherence(canon, now),
+    bp, around: feelLines(canon, now), facts: facts(canon), symptoms: symptomTimeline(canon, now), adherence: adherence(canon, now),
     results, checks, answered, foundOut, said, concerns, photos, since: first,
     entries: notes.length + (canon.checkins || []).length + live.length,
   };
@@ -159,6 +160,7 @@ export function bankItems(b) {
     `Recent (newest first): ${b.bp.recent.map(r => `${r.sys}/${r.dia} ${when(r.at)}${r.corrected ? ' (corrected)' : ''}`).join('; ')}`,
   ]);
   add('Symptoms over time', b.symptoms.map(s => `${s.label}: ${s.count} time${s.count === 1 ? '' : 's'}, last ${when(s.last)} (${s.trend})`));
+  add('Around his medicine changes', b.around || []);
   add('Results over time', b.results.map(r => `${r.label}: ${r.values.map(v => num(v.value)).join(' → ')}${r.unit ? ' ' + r.unit : ''}${r.trend ? ` (${r.trend})` : ''}, latest ${when(r.last.date)}`));
   const a = b.adherence;
   add('Habits and tablets', [

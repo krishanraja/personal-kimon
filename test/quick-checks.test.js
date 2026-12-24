@@ -40,6 +40,7 @@ test('each loose end in the record becomes one quick question', () => {
     'mentioned:Vitamin D (colecalciferol)',
     'gap:G4', 'q:Q4', 'q:Q7',
     'tablets:2026-11-05,2026-11-06,2026-11-07', // 4 Nov ticked, today not asked
+    'felt:2026-11-04:Candesartan', // stopped four days ago
   ]);
 });
 

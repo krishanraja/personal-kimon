@@ -12,7 +12,7 @@
 // - Triage stays deterministic: the picture carries the red-flag level from
 //   the monitor as it is and never lowers it. Red is only for an emergency.
 // Pure: no DOM, no network.
-import { bpSeries, medChanges, fmtDate, parseDate } from './metrics.js';
+import { bpSeries, medChanges, changeWord, fmtDate, parseDate } from './metrics.js';
 import { monitor, melbDay, noteData, tabletDays, TAGS, APP_TAGS, SYMPTOMS, BODY_CHECK } from './kimon-model.js';
 import { nextQuestions, appointment, ASKED_TAG } from './for-doctor.js';
 import { quickChecks } from './quick-checks.js';
@@ -23,7 +23,7 @@ const iso = v => { const p = parseDate(v); return p ? `${p.y}-${String(p.m + 1).
 const short = n => String(n || '').replace(/\s*\(.*?\)\s*/g, ' ').trim();
 const lc = s => String(s || '').toLowerCase();
 // A change in plain words, with no dose: "rosuvastatin was changed".
-const changed = c => `${short(c.name).toLowerCase()} ${c.what === 'stopped' ? 'stopped' : c.what === 'restarted' ? 'started again' : 'changed'}`;
+const changed = c => `${short(c.name).toLowerCase()} ${changeWord(c)}`;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 export const HORIZONS = ['now', 'this week', 'next appointment'];
 

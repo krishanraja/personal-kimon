@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/personal-kimon
 product: Beside
-as_of: 2026-12-24
+as_of: 2026-12-26
 head: see git log
 lifecycle: live
 production_url: none
@@ -30,7 +30,7 @@ Lifecycle: live. Production serves the latest merge to `main`; `/api/version` gi
 
 ## What changed recently
 
-- 2026-12-24 **Medicines in a few taps, with the whole list kept each time, beside how he felt** (on branch `claude/adoring-keller-uihfbp`, not merged or live). One screen changes a medicine, and each save keeps the change and the full list after it. A new page sets his changes against his symptoms, before and after, as counts with no claim of cause. No Apps Script deploy is needed. See `docs/history/now-notes/2026-12-24-medicine-changes.md`.
+- 2026-12-24 **Medicines in a few taps, with the whole list kept each time, beside how he felt** (merged in krishanraja/personal-kimon#36 and live since 26 Dec). One screen changes a medicine, and each save keeps the change and the full list after it. A new page sets his changes against his symptoms, before and after, as counts with no claim of cause. No Apps Script deploy is needed. See `docs/history/now-notes/2026-12-24-medicine-changes.md`.
 
 - 2026-12-22 **Tests now run on every pull request.** A merge deploys the live app, and nothing checked a change before it. `ci.yml` runs the 228 tests and the 33-step simulation, with no secrets. The older closeout notes moved to `docs/history/now-notes/`.
 

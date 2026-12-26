@@ -1,6 +1,6 @@
 # 2026-12-24: medicine changes, the list after each one, and how he felt
 
-**Status:** on branch `claude/adoring-keller-uihfbp`. Not merged, not live. No Apps Script deploy is needed.
+**Status:** merged in krishanraja/personal-kimon#36 and live since 26 December. No Apps Script deploy was needed. The first real change in the live sheet has not been read back yet.
 
 **Asked for:** Kimon changes his medicines easily and saves them; the change and the current list are both logged; changes are matched to the symptoms and feelings he logs, and easy to compare over time.
 

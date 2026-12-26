@@ -304,6 +304,29 @@ check('North Star: this week counts Kimon\'s own entries and active days', () =>
   assert.ok(w.count > 0 && w.activeDays >= 1);
 });
 
+// ---- A medicine change saves the change and the whole list after it ----
+const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' });
+const mc = { name: 'Atorvastatin', dose: '40 mg', existing: true, on: today };
+const mc1 = await opW('medication', mc, 'sim-op-7');
+const mc2 = await opW('medication', mc, 'sim-op-7'); // the phone never heard back and sent it again
+const famStop = await fam.call('/api/write', { action: 'medication', payload: { name: 'Atorvastatin', status: 'stopped', existing: true }, by: 'Sam', opId: 'sim-op-8' });
+const badDayTry = await opW('medication', { ...mc, on: '2999-01-01' }, 'sim-op-9');
+const cM = await kim.call('/api/canon');
+check('Medicines: each change is saved once, with the whole list as it then stood', () => {
+  assert.equal(mc1.ok && mc2.ok && famStop.ok, true);
+  assert.equal(badDayTry.status, 400);
+  const log = cM.notes.filter(n => n.tag === 'meds-state').map(n => ({ by: n.by, ...noteData(n) }));
+  const at40 = log.filter(d => d.changes.some(x => x.to === '40 mg'));
+  assert.equal(at40.length, 1);
+  assert.deepEqual(at40[0].changes, [{ what: 'dose', field: 'dose', from: '20 mg', to: '40 mg' }]);
+  assert.deepEqual(at40[0].state.find(m => m.name === 'Atorvastatin'), { name: 'Atorvastatin', dose: '40 mg', when: 'Night', status: 'current' });
+  assert.equal(at40[0].by, 'Kimon');
+  const stop = log[log.length - 1];
+  assert.equal(stop.by, 'Sam');
+  assert.equal(stop.state.find(m => m.name === 'Atorvastatin').status, 'stopped');
+  assert.equal(cM.medications.find(m => m.name === 'Atorvastatin').status, 'stopped');
+});
+
 // ---- An entry logged by mistake is removed ----
 const oops = await kim.call('/api/write', { action: 'note', payload: { tag: TAGS.symptom, text: noteText('SYMPTOM: Swollen ankles or legs, earlier today, mild. Tapped by mistake', { symptom: 'swelling', when: 'today', severity: 'mild', level: 'soon', nid: 'sim-nid-1' }) }, opId: 'sim-op-oops' });
 const c3 = await kim.call('/api/canon');

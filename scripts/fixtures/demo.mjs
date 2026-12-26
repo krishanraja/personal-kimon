@@ -50,9 +50,13 @@ export function demoCanon(scenario = 'demo', now = new Date()) {
   // Medicines: the cholesterol tablet went up the day after the letter.
   base.medications = [
     { name: 'Rosuvastatin', dose: '20 mg', frequency: 'daily', started: day(90), status: 'current', source: 'demo', updated: day(15) },
-    { name: 'Aspirin (low dose)', dose: '100 mg', frequency: 'daily', started: day(90), status: 'current', source: 'demo', updated: day(90) },
+    { name: 'Aspirin (low dose)', dose: '100 mg', frequency: 'Evening', started: day(90), status: 'current', source: 'demo', updated: day(90) },
   ];
   base.changelog.push({ ts: at(15, 11).toISOString(), tab: 'Medications', key: 'Rosuvastatin.dose', old: '10 mg', new: '20 mg', by: 'Sam' });
+
+  // Aspirin moved to the evening a week and a half before that.
+  base.changelog.push({ ts: at(26, 11).toISOString(), tab: 'Medications', key: 'Aspirin (low dose).frequency', old: 'Morning', new: 'Evening', by: 'Kimon' });
+  for (const [d, feel, word] of [[24, 'good', 'good'], [19, 'good', 'good'], [9, 'ok', 'so-so'], [3, 'good', 'good']]) note(d, 'Kimon', 'feeling', noteText(`FEELING: ${word}`, { feel }), 10);
 
   // Tablets: nearly every day before the change, fewer after.
   for (let d = 29; d >= 1; d--) {

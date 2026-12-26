@@ -84,6 +84,12 @@ export const STATES = [
   { app: 'me', scenario: 'demo', name: 'me-symptom', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-feel]')).then(() => tap(p, '[data-log]')) },
   { app: 'me', scenario: 'demo', name: 'me-checkin', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-feel]')).then(() => tap(p, '[data-check]')) },
   { app: 'me', scenario: 'demo', name: 'me-meds', section: 'meds', go: async p => meTab(p, 'meds') },
+  { app: 'me', scenario: 'demo', name: 'me-med-edit', section: 'meds', go: async p => meTab(p, 'meds').then(() => tap(p, '[data-m]')) },
+  { app: 'me', scenario: 'demo', name: 'me-med-add', section: 'meds', go: async p => meTab(p, 'meds').then(() => tap(p, '[data-addmed]')) },
+  { app: 'me', scenario: 'demo', name: 'me-med-new', section: 'meds', go: async p => { await meTab(p, 'meds'); await tap(p, '[data-addmed]'); await p.locator('#mn').selectOption('Ramipril'); } },
+  { app: 'me', scenario: 'demo', name: 'me-med-saved', dry: true, section: 'meds', go: async p => { await meTab(p, 'meds'); await tap(p, '[data-m]'); await tap(p, '[data-k="dose"][data-v="40 mg"]'); await tap(p, '[data-save]'); await p.waitForTimeout(900); } },
+  { app: 'me', scenario: 'demo', name: 'me-med-story', section: 'meds', go: async p => meTab(p, 'meds').then(() => tap(p, '[data-story]')) },
+  { app: 'me', scenario: 'demo', name: 'me-med-one', section: 'meds', go: async p => meTab(p, 'meds').then(() => tap(p, '[data-story]')).then(() => tap(p, '[data-g]')) },
   { app: 'me', scenario: 'demo', name: 'me-talk', section: 'today', go: async p => tap(p, '[data-talk]') },
   { app: 'me', scenario: 'demo', name: 'me-doctor-numbers', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-nums]')) },
   { app: 'me', scenario: 'demo', name: 'me-question', section: 'health', go: async p => meTab(p, 'health').then(() => tap(p, '[data-doctor]')).then(() => tap(p, '[data-q]')) },
@@ -342,6 +348,9 @@ async function openState(browser, base, st, [w, h]) {
     await ctx.route('**/api/write', r => /"key":"app_/.test(r.request().postData() || '') ? r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }) : r.continue());
     await ctx.route('**/api/canon', async r => { const res = await r.fetch(); const j = await res.json(); if (j.profile) delete j.profile.app_whats_new_seen; await r.fulfill({ response: res, json: j }); });
   }
+  // A screen that saves: answer for the server, so the shared record stays
+  // the same for every size.
+  if (st.dry) await ctx.route('**/api/write', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
   await p.goto(base + (st.path || (st.app === 'me' ? '/me' : '/')), { waitUntil: st.splash ? 'domcontentloaded' : 'networkidle' });
   if (st.splash) { await p.waitForTimeout(st.splash); return { ctx, p, errors }; }
   // Every other screen: the loading screen must have gone (stuck = a failure).
@@ -373,7 +382,7 @@ async function main() {
   const geos = [];
   const states = STATES.filter(s => !ONLY || s.name === ONLY || s.name.startsWith(ONLY));
   const byScenario = [...new Set((PLANT ? STATES.slice(0, 1) : states).map(s => s.scenario))];
-  let port = 4300 + Math.floor(Math.random() * 300);
+  let port = +(arg('--port') || 4300 + Math.floor(Math.random() * 300));
   for (const scenario of byScenario) {
     const srv = await startServer(scenario, port += 2);
     try {

@@ -1,4 +1,4 @@
-import { NOT_DAILY } from './med-catalog.js';
+import { medChanges, changeLine } from './med-log.js';
 // Turns the sheet's free-text test results into structured measures with
 // plain-language meaning. Pure: no DOM, no network. Runs in browser and tests.
 // Thresholds come only from the lab report reference ranges and the evidence
@@ -125,8 +125,8 @@ export function bpSeries(testResults = []) {
 // What his readings add up to, for every reader: the family, Kimon and
 // Leffy. Facts only: counts, averages, ranges, and how the
 // readings since his last medicine change compare. No zones, no verdicts.
-// A medicine change is a status change in the change log (stopped, or
-// started again) or a dose change, never the day the list was first typed in.
+// A medicine change is one he started, stopped or started again, or a dose
+// change, never the day the list was first typed in.
 const melb = ts => { const d = new Date(ts); return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' }); };
 const avgOf = (rs, k) => Math.round(rs.reduce((a, r) => a + r[k], 0) / rs.length);
 const summary = rs => rs.length ? {
@@ -135,26 +135,14 @@ const summary = rs => rs.length ? {
   diaLo: Math.min(...rs.map(r => r.dia)), diaHi: Math.max(...rs.map(r => r.dia)),
 } : null;
 
-// Medicine changes in the change log, oldest first: stopped, started again,
-// or a new dose. A medicine taken only before a test (or when needed) is
-// left out: blood pressure is never compared across it.
-export function medChanges(canon = {}) {
-  const occasional = new Set((canon.medications || []).filter(m => NOT_DAILY.includes(m.frequency)).map(m => String(m.name).toLowerCase()));
-  const out = [];
-  for (const c of canon.changelog || []) {
-    if (c.tab !== 'Medications') continue;
-    const k = String(c.key).match(/^(.*)\.(status|dose)$/);
-    if (!k || occasional.has(k[1].toLowerCase())) continue;
-    const [, name, field] = k;
-    if (field === 'status' && (c.new === 'stopped' || (c.new === 'current' && c.old === 'stopped'))) out.push({ name, what: c.new === 'stopped' ? 'stopped' : 'restarted', ts: c.ts, day: melb(c.ts) });
-    if (field === 'dose' && c.old && c.new && c.old !== '(none)' && String(c.old) !== String(c.new)) out.push({ name, what: 'dose', from: String(c.old), to: String(c.new), ts: c.ts, day: melb(c.ts) });
-  }
-  return out.sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
-}
+// His medicine changes, oldest first (med-log.js).
+export { medChanges };
 // "Candesartan was stopped", "Rosuvastatin went from 10 mg to 20 mg".
 export function changeWords(c, name = c.name) {
-  return c.what === 'dose' ? `${name} went from ${c.from} to ${c.to}` : `${name} was ${c.what}`;
+  return changeLine(name, c);
 }
+// The same, after a name in a sentence: "candesartan stopped".
+export const changeWord = c => ({ stopped: 'stopped', started: 'started', restarted: 'started again' }[c.what] || 'changed');
 
 export function bpInsight(canon = {}, now = new Date()) {
   const rs = bpSeries(canon.testResults || []).readings; // newest first
@@ -211,7 +199,7 @@ function bpMonth(rs, changes, now) {
 // "Dad's" for the family; '' under a card already headed Blood pressure.
 export function monthLine(month, whose = 'Your') {
   if (!month) return '';
-  const s = month.since ? ` since ${String(month.since.name).replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase()} ${month.since.what === 'stopped' ? 'stopped' : 'started again'}` : '';
+  const s = month.since ? ` since ${String(month.since.name).replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase()} ${changeWord(month.since)}` : '';
   const line = month.held
     ? `has held about ${month.sys}/${month.dia} for ${month.weeks} weeks${s}.`
     : `averaged ${month.sys}/${month.dia} over the ${s ? `${month.weeks} weeks${s}` : `last ${month.weeks} weeks`}.`;

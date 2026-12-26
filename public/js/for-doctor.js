@@ -5,7 +5,8 @@
 // suggestion to start, stop or change a medicine.
 // Pure: no DOM, no network. Browser, server (Leffy) and tests.
 import { TAGS, noteData, melbDay, tabletDays, liveNotes, BODY_CHECK } from './kimon-model.js';
-import { bpInsight, bpSeries, extract, fmtDate, parseDate, monthLine, changeWords, ldlContext, STAGES } from './metrics.js';
+import { bpInsight, bpSeries, extract, fmtDate, parseDate, monthLine, changeWords, changeWord, ldlContext, STAGES } from './metrics.js';
+import { feelLines } from './med-feel.js';
 import { currentMeds, dailyMeds, medLine, NOT_DAILY } from './meds-model.js';
 import { QUICK_TAG } from './quick-checks.js';
 
@@ -160,7 +161,7 @@ export function nextQuestions(canon = {}, now = new Date()) {
   const bpAnswered = s && reviewDay >= s.day && /\b(BP|blood pressure)\b/i.test(reviewText);
   if (s && s.after.n >= 5 && !bpAnswered) {
     out.push({ id: `bp:${short(s.name)}`, topic: 'Blood pressure',
-      ask: `Since ${short(s.name)} stopped on ${fmtDate(s.day)}, my home blood pressure averages ${s.after.sys}/${s.after.dia} over ${s.after.n} readings. Is that where you want it?`,
+      ask: `Since ${short(s.name)} ${changeWord(s)} on ${fmtDate(s.day)}, my home blood pressure averages ${s.after.sys}/${s.after.dia} over ${s.after.n} readings. Is that where you want it?`,
       why: `Your doctor can only judge that change from readings at home, and you have them. Show the "For my doctor" page.` });
   }
   // 5. The question Leffy suggested for his latest photographed result.
@@ -186,6 +187,8 @@ export function nextQuestions(canon = {}, now = new Date()) {
 export function doctorText(canon = {}, now = new Date()) {
   const s = doctorSummary(canon, now), q = nextQuestions(canon, now);
   const L = [`From my own records (Beside), ${fmtDate(melbDay(now), { year: true })}`, '', ...summaryLines(s)];
+  const around = feelLines(canon, now);
+  if (around.length) L.push('', 'How I felt around my medicine changes', ...around.map(x => `- ${x}`), 'Counted from what I logged. Close in time does not mean one led to the other.');
   if (q.length) L.push('', 'My questions', ...q.map((x, i) => `${i + 1}. ${x.ask}`));
   return L.join('\n');
 }

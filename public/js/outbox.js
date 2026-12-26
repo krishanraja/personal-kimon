@@ -18,6 +18,11 @@ export function createOutbox({ storage, fetchFn = globalThis.fetch, key = 'kimon
   const read = () => { try { return JSON.parse(storage.getItem(key) || '[]'); } catch { return []; } };
   const write = list => { try { storage.setItem(key, JSON.stringify(list)); return true; } catch { return false; } };
   let flushing = null;
+  // Medicine changes go in the order he made them: an older one still waiting
+  // must never land on top of a newer one.
+  const ORDERED = ['medication'];
+  let line = Promise.resolve();
+  const rejectedIds = new Set();
 
   async function post(item) {
     let r;
@@ -40,7 +45,21 @@ export function createOutbox({ storage, fetchFn = globalThis.fetch, key = 'kimon
     return 'queued';
   }
 
-  return {
+  // Everything waiting before this one first, then this one.
+  async function inOrder(item) {
+    if (read().some(x => ORDERED.includes(x.action) && x.opId !== item.opId && x.ts <= item.ts)) {
+      if (flushing) await flushing;
+      const r = await api.flush();
+      if (rejectedIds.delete(item.opId)) return 'rejected';
+      if (!read().some(x => x.opId === item.opId)) return 'saved';
+      return r.auth ? 'auth' : 'queued';
+    }
+    const res = await post(item);
+    if (res === 'saved' || res === 'rejected') write(read().filter(x => x.opId !== item.opId));
+    return res;
+  }
+
+  const api = {
     pending: () => read(),
     count: () => read().length,
     // Keep first, then send: the entry survives a crash, a timeout or a lost login.
@@ -48,6 +67,11 @@ export function createOutbox({ storage, fetchFn = globalThis.fetch, key = 'kimon
       const item = { action, payload, opId, ts: new Date().toISOString() };
       const list = read().filter(x => x.opId !== opId);
       const kept = write([...list, item]);
+      if (kept && ORDERED.includes(action)) {
+        const turn = line.then(() => inOrder(item));
+        line = turn.catch(() => {});
+        return { status: await turn, opId };
+      }
       const res = await post(item);
       if (res === 'saved' || res === 'rejected') write(read().filter(x => x.opId !== opId));
       return { status: res === 'queued' && !kept ? 'unsafe' : res, opId };
@@ -59,7 +83,7 @@ export function createOutbox({ storage, fetchFn = globalThis.fetch, key = 'kimon
         let saved = 0, rejected = 0, auth = false;
         for (const item of read()) {
           const res = await post(item);
-          if (res === 'saved' || res === 'rejected') { write(read().filter(x => x.opId !== item.opId)); res === 'saved' ? saved++ : rejected++; }
+          if (res === 'saved' || res === 'rejected') { write(read().filter(x => x.opId !== item.opId)); res === 'saved' ? saved++ : rejected++; if (res === 'rejected') rejectedIds.add(item.opId); }
           if (res === 'auth') { auth = true; break; }
           if (res === 'queued') break; // still offline; keep the order
         }
@@ -68,4 +92,5 @@ export function createOutbox({ storage, fetchFn = globalThis.fetch, key = 'kimon
       return flushing;
     },
   };
+  return api;
 }

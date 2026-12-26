@@ -6,6 +6,7 @@ import { triage, CONTACTS, CONTACTS_SELF } from './triage.js';
 import { createLeffy } from './leffy.js';
 import { canRecord, startRecording, transcribeBlob, fmtTime } from './recorder.js';
 import { pickPhoto, shrink } from './photo.js';
+import { medStamp } from './med-feel.js';
 import { bank, bankItems, bankSize, forgetNote } from './knowledge-bank.js';
 import { monitor, noteText, TAGS, SYMPTOMS, chatFailedNote } from './kimon-model.js';
 import { intentOf } from './chat-intent.js';
@@ -545,7 +546,7 @@ async function takeOffer(m, btn) {
   if (o.kind === 'symptom') {
     const label = SYMPTOMS.find(x => x.id === o.symptom)?.label || 'Something else';
     const level = m.answer?.urgency || 'routine';
-    r = await ctx.save('note', { tag: TAGS.symptom, text: noteText(`SYMPTOM: ${label}, earlier today. ${o.said}`, { symptom: o.symptom, when: 'today', note: o.said, level, from: 'chat' }) });
+    r = await ctx.save('note', { tag: TAGS.symptom, text: noteText(`SYMPTOM: ${label}, earlier today. ${o.said}`, { symptom: o.symptom, when: 'today', note: o.said, level, from: 'chat', meds: medStamp(ctx.canon() || {}) }) });
     o.done = r.ok ? 'Added to your symptom log. The family can see it.' : 'Added. It sends when you are online.';
   } else {
     r = await ctx.save('note', { tag: TAGS.talk, text: `KIMON SAYS: ${o.said}` });

@@ -28,6 +28,16 @@
   the `X-Beside-Key` header equal to `INBOX_SECRET`. Up to 4 PDFs or photos, each held as an `inbox-pending` note
   until Kimon saves it.
 
+A `medication` write may also carry `existing` (must already be on the list), `on` (the day it took effect,
+`YYYY-MM-DD`), `listed` (taken for a while, only now on the list) and `fix` (correcting the list, not a change).
+They never reach the sheet row. When the write changes something, `/api/write` first saves a `note` tagged
+`meds-state`, with the opId plus `:state` so a retry never writes it twice:
+`MEDICINE CHANGE: <change>, from <day>. List now: <list>\nDATA: {"name","on","fix?","changes":[{"what","field","from","to"}],
+"state":[{"name","dose","when","status"}]}`.
+
+How he feels is a `note` tagged `feeling`: `FEELING: good|so-so|not good\nDATA: {"feel":"good|ok|poor","meds"}`. Symptom,
+check-up and feeling notes carry `meds: {"taking":[...], "lastChange":{"name","what","from","to","day","daysAgo"}}`.
+
 Knowledge bank facts are `note` rows tagged `fact`: `FACT: <text>\nDATA: {"topic","from","replaces?"}`, and
 `FACT REMOVED: <text>\nDATA: {"removes"}` when someone taps Forget.
 

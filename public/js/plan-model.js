@@ -3,7 +3,7 @@
 // nothing in his record behind it is left out). Shared by his Today screen,
 // the Saved screen's daily line and the family's week card.
 // Pure: no DOM, no network. Browser, server and tests.
-import { extract, ldlContext, ldlGoal, bpInsight, fmtDate, isoDay } from './metrics.js';
+import { extract, ldlContext, ldlGoal, bpInsight, fmtDate, isoDay, changeWord } from './metrics.js';
 import { lastAnswer } from './quick-checks.js';
 import { documents } from './record-model.js';
 
@@ -55,7 +55,7 @@ function bloodPressure(canon, now) {
   if (!b) return null;
   const mo = b.month;
   if (mo) {
-    const since = mo.since ? ` since ${shortName(mo.since.name).toLowerCase()} ${mo.since.what === 'stopped' ? 'stopped' : 'started again'}` : '';
+    const since = mo.since ? ` since ${shortName(mo.since.name).toLowerCase()} ${changeWord(mo.since)}` : '';
     return {
       key: 'bp', label: 'Blood pressure', status: mo.held ? 'steady' : 'moving',
       fig: `${mo.sys}/${mo.dia}`,

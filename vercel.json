@@ -2,6 +2,9 @@
   "outputDirectory": "public",
   "cleanUrls": true,
   "functions": {
+    "api/write.js": {
+      "maxDuration": 60
+    },
     "api/ask.js": {
       "maxDuration": 180,
       "includeFiles": "knowledge/**"

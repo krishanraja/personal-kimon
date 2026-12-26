@@ -41,6 +41,14 @@ export const NOT_SURE = 'Not sure';
 export const strengthsOf = name => (MED_CATALOG.find(([n]) => n === name) || [, []])[1];
 export const inCatalog = name => MED_CATALOG.some(([n]) => n === name);
 
+// Is `on` a real day, not in the future and not more than a year back?
+export function badDay(on, now = new Date()) {
+  if (on === undefined || on === '') return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(on)) return true;
+  const t = new Date(`${on}T12:00:00Z`);
+  return isNaN(t) || t.toISOString().slice(0, 10) !== on || on > now.toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' }) || now.getTime() - t.getTime() > 367 * 86400000;
+}
+
 // The one gate for medicine writes, run on the server. A new name, strength or
 // time must come from the lists. An entry that already exists under an older
 // spelling (existing: true) may only change status or be renamed to a listed name.
@@ -48,6 +56,7 @@ export function checkMedWrite(p = {}) {
   const name = String(p.name || '').trim();
   if (!name) return 'missing name';
   if (!inCatalog(name) && !p.existing) return 'medicine not on the list';
+  if (badDay(p.on)) return 'bad day';
   if (p.dose && !(inCatalog(name) ? strengthsOf(name) : [p.dose]).includes(p.dose)) return 'strength not on the list';
   if (p.frequency && !MED_WHEN.includes(p.frequency) && !p.existing) return 'time not on the list';
   return null;

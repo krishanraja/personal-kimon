@@ -5,13 +5,15 @@
 import { canRecord, startRecording, transcribeBlob, fmtTime } from './recorder.js';
 import { pickPhoto, shrink, readPdf, isPdf } from './photo.js';
 import { keepFresh, calm } from './fresh.js';
-import { fmtDate, bpSeries, bpInsight, daysUntil, monthLine, changeWords } from './metrics.js';
+import { fmtDate, bpSeries, bpInsight, daysUntil, monthLine, changeWords, changeWord } from './metrics.js';
 import { triage } from './triage.js';
 import { removalNote, liveNotes, REMOVABLE, loadFailure, staleCopy, APP_TAGS } from './kimon-model.js';
 import { documents, newDocument, docAsk, docShareText, sentences } from './record-model.js';
 import { handAsk } from './handoff.js';
-import { SYMPTOMS, WHEN, SEVERITY, BODY_CHECK, TAGS, symptomLevel, checkLevel, noteText, melbDay, pendingNudge, tabletDays } from './kimon-model.js';
-import { currentMeds, dailyMeds, medLine, needsCheck, CONFIRM_TAG, MED_CHECK_TAG } from './meds-model.js';
+import { SYMPTOMS, WHEN, SEVERITY, FEELINGS, BODY_CHECK, TAGS, symptomLevel, checkLevel, noteText, melbDay, pendingNudge, tabletDays } from './kimon-model.js';
+import { currentMeds, dailyMeds, medLine, medState, medChangeNote, needsCheck, CONFIRM_TAG, MED_CHECK_TAG } from './meds-model.js';
+import { applyMed, medWords } from './med-log.js';
+import { medFeel, feelLine, feelStrip, medStamp, TREND_WORDS, CAVEAT } from './med-feel.js';
 import { createOutbox, newOpId } from './outbox.js';
 import { todaysQuestion, todaysSlot, quickNote } from './quick-checks.js';
 import { doctorSummary, nextQuestions, doctorText, apptLine, ASKED_TAG, RESULT_TAG } from './for-doctor.js';
@@ -67,6 +69,7 @@ async function load() {
     for (const w of waiting) {
       if (w.action === 'reading' && !ids.has(w.payload.id)) (server.testResults ||= []).push(localReading(w.payload));
       if (w.action === 'note') (server.notes ||= []).push({ tsUTC: w.ts, by: 'Kimon', tag: w.payload.tag, text: w.payload.text, local: true });
+      if (w.action === 'medication') medLocal(server, w.payload, w.ts);
     }
     canon = server; fresh = true; loadedAt = new Date().toISOString();
     store.set('canon', canon); store.set('loadedAt', loadedAt);
@@ -115,6 +118,16 @@ document.addEventListener('visibilitychange', async () => { if (document.visibil
 function localReading(p) {
   return { date: melbDay(p.measuredAt), test: 'Blood pressure', result: p.retract ? 'retracted' : `${p.sys}/${p.dia} mmHg`, lab: '', notes: p.supersedes ? 'Corrected' : 'Typed in on the phone', source: 'Kimon', measuredAt: p.measuredAt, id: p.id, supersedes: p.supersedes || '', local: true };
 }
+// A medicine change shows on this phone at once, exactly as the server will
+// write it: the new list, and the note of what changed. The server's copy
+// replaces both on the next load.
+function medLocal(c, p, ts = new Date().toISOString()) {
+  const n = medChangeNote(c, p, new Date(ts));
+  c.medications = applyMed(c.medications || [], p, melbDay(ts));
+  const row = n && { ...n, tsUTC: ts, by: 'Kimon', local: true };
+  if (row) (c.notes ||= []).push(row);
+  return row;
+}
 let lastNote = null; // the entry just saved, so a mistake can be removed straight away
 function addNoteLocal(tag, text) {
   const n = { tsUTC: new Date().toISOString(), by: 'Kimon', tag, text, local: true };
@@ -123,7 +136,9 @@ function addNoteLocal(tag, text) {
 }
 async function note(tag, summary, data) {
   // Symptom logs and body checks carry an id, so a mistake can be removed later.
-  const d = data && REMOVABLE.includes(tag) ? { ...data, nid: newOpId() } : data;
+  // How he feels is saved with what he takes that day and his last change.
+  const felt = [TAGS.symptom, TAGS.check, TAGS.feeling].includes(tag) ? { ...data, meds: medStamp(canon || {}) } : data;
+  const d = felt && REMOVABLE.includes(tag) ? { ...felt, nid: newOpId() } : felt;
   const text = d ? noteText(summary, d) : summary;
   addNoteLocal(tag, text);
   return send('note', { text, tag });
@@ -847,7 +862,7 @@ function doctorNumbers() {
   const rows = [
     // His month, where there is one, is his blood pressure row: one row, the
     // most said. The share text keeps every line.
-    s.month ? ['Blood pressure at home', `${s.month.sys}/${s.month.dia} ${s.month.held ? 'held' : 'average'}`, `${s.month.weeks} weeks${s.month.since ? ` since ${String(s.month.since.name).replace(/\s*\(.*?\)/, '').toLowerCase()} ${s.month.since.what === 'stopped' ? 'stopped' : 'started again'}` : ''} · ${s.month.n} readings`]
+    s.month ? ['Blood pressure at home', `${s.month.sys}/${s.month.dia} ${s.month.held ? 'held' : 'average'}`, `${s.month.weeks} weeks${s.month.since ? ` since ${String(s.month.since.name).replace(/\s*\(.*?\)/, '').toLowerCase()} ${changeWord(s.month.since)}` : ''} · ${s.month.n} readings`]
       : s.bp && ['Blood pressure at home', `${s.bp.sys}/${s.bp.dia} average`, `${s.bp.n} readings on ${s.bp.days} days since ${fmtDate(s.bp.from)}`],
     !s.month && s.sinceChange && s.sinceChange.before && [`Since ${changeWords(s.sinceChange, String(s.sinceChange.name).replace(/\s*\(.*?\)/, ''))}`, `${s.sinceChange.after.sys}/${s.sinceChange.after.dia} average`, `${s.sinceChange.after.n} readings${s.sinceChange.before ? `, ${s.sinceChange.before.sys}/${s.sinceChange.before.dia} before` : ''}`],
     s.tablets && ['Daily tablets', `${s.tablets.yes} of ${s.tablets.of} days`, `ticked since ${fmtDate(s.tablets.from)}`],
@@ -903,26 +918,29 @@ function medsScreen(page = 0) {
   const listEmpty = m.empty;
   const check = needsCheck(canon || {});
   const confirmedLine = m.confirmed ? `Checked ${fmtDate(melbDay(m.confirmed.ts))}` : m.updatedAt ? `Changed ${fmtDate(m.updatedAt)}` : '';
+  const story = recordState() === 'none' ? [] : medFeel(canon || {});
+  const storyRow = story.length ? `<button class="j-row" data-story><span class="j-ic bp">${ic('trend', 's20')}</span><span class="j-tx"><b>Changes and how I felt</b><small>${esc(feelLine(story.find(g => g.after.days) || story[0]))}</small></span>${ic('chev', 's16 chev')}</button>` : '';
   let act;
   if (recordState() === 'none') act = primary('Try again', 'send', 'data-reload');
   else if (m.empty) act = primary('Add a medicine I take', 'plus', 'data-addmed');
   else if (first) act = primary(`Check ${first.name.length > 18 ? 'this medicine' : first.name}`, 'q', 'data-first');
-  else if (check) act = primary('Yes, this list is right', 'check', 'data-right');
+  else if (check) act = `${link('Add', 'data-addmed aria-label="Add a medicine I take"')}${primary('Yes, this list is right', 'check', 'data-right')}`;
   else act = primary('Add a medicine I take', 'plus', 'data-addmed');
   frame({
     eyebrow: waiting ? 'Waiting to send' : confirmedLine || 'What you take', title: 'Medicines', tabId: 'meds',
     body: recordState() === 'none' ? '<section class="j-card j-chart"><div class="j-empty-chart">Your medicines could not load right now. Try again in a moment.</div></section>'
       : listEmpty ? '<section class="j-card j-chart"><div class="j-empty-chart">No medicines are listed yet. Add the ones you take, as written on the box.</div></section>'
-      : `<p class="j-note">Ticking tablets is on Today.</p><section class="j-card j-page j-meds" aria-label="Medicine list" data-deck>${rows.map(row).join('')}${stoppedRow}</section>`,
+      : `<p class="j-note">Tap a medicine to change it.</p><section class="j-card j-page j-meds" aria-label="Medicine list" data-deck>${rows.map(row).join('')}${stoppedRow}${storyRow}</section>`,
     act,
   });
-  onAll('[data-m]', b => medCheck(rows[+b.dataset.m]));
-  on('[data-first]', () => medCheck({ ...first, kind: 'unsure' }));
-  on('[data-addmed]', () => medDetails(null));
+  onAll('[data-m]', b => medEdit(rows[+b.dataset.m]));
+  on('[data-first]', () => medEdit({ ...first, kind: 'unsure' }));
+  on('[data-addmed]', () => medPick());
+  on('[data-story]', () => storyScreen(() => medsScreen()));
   on('[data-reload]', async () => { await load(); medsScreen(); });
   on('[data-stopped]', () => stoppedScreen());
   on('[data-right]', async () => {
-    const st = await note(CONFIRM_TAG, 'MEDS: list is right', { meds: m.current.map(x => x.name) });
+    const st = await note(CONFIRM_TAG, 'MEDS: list is right', { meds: m.current.map(x => x.name), state: medState(canon) });
     medsScreen(page); toast(st === 'saved' ? 'Thanks. Saved.' : 'Thanks. Waiting to send.');
   });
 }
@@ -934,100 +952,202 @@ function stoppedScreen() {
     body: `<section class="j-card j-page j-meds">${m.stopped.slice(0, 4).map((x, i) => `<button class="j-row stopped" data-s="${i}"><span class="j-ic stop">${ic('stop', 's20')}</span><span class="j-tx"><b>${esc(x.name)}</b><small>${esc([x.dose, x.updated ? 'stopped ' + fmtDate(x.updated) : ''].filter(Boolean).join(' · '))}</small></span>${ic('chev', 's16 chev')}</button>`).join('')}</section>
       <p class="j-note">Tap one if you have started taking it again.</p>`,
   });
-  onAll('[data-s]', b => medCheck({ ...m.stopped[+b.dataset.s], kind: 'stopped' }));
+  onAll('[data-s]', b => medEdit({ ...m.stopped[+b.dataset.s], kind: 'stopped' }, { back: stoppedScreen }));
 }
 
-// One decision: what is true now?
-function medCheck(x) {
-  const detail = [x.dose, x.when].filter(Boolean).join(' · ');
-  const opts = x.kind === 'stopped'
-    ? [['restart', "I'm taking it again"], ['keep', 'Still stopped']]
-    : [['yes', x.kind === 'unsure' ? 'Yes, I take this' : 'Yes, as listed'], ['edit', 'Yes, but the name or dose is different'], ['stop', 'No, I stopped it'], ['unsure', "I'm not sure"]];
-  let pick = null;
-  const draw = () => {
-    frame({
-      eyebrow: 'Is this right?', title: 'Check', tabId: 'meds', back: () => medsScreen(),
-      body: `<section class="j-card j-head"><span class="j-ic ${x.kind === 'unsure' ? 'unsure' : x.kind === 'stopped' ? 'stop' : 'tabl'}">${ic(x.kind === 'unsure' ? 'q' : 'pill')}</span>
-          <span class="j-tx"><b>${esc(x.name)}</b><small>${esc(detail || 'no dose recorded')}</small></span></section>
-        <div class="j-opts" role="radiogroup" aria-label="What is true now?">${opts.map(([k, l]) => `<button class="j-opt" role="radio" aria-checked="${pick === k}" data-o="${k}"><span class="j-dot"></span>${esc(l)}</button>`).join('')}</div>`,
-      act: primary('Next', '', `data-next ${pick ? '' : 'disabled'}`),
-    });
-    onAll('[data-o]', b => { pick = b.dataset.o; draw(); });
-    on('[data-next]', () => {
-      if (!pick) return;
-      if (pick === 'keep') return medsScreen();
-      if (pick === 'edit') return medDetails(x);
-      const status = { yes: 'current', restart: 'current', stop: 'stopped', unsure: 'unconfirmed' }[pick];
-      medConfirm(x, { name: x.name, dose: x.dose, when: x.when, status });
-    });
-  };
-  draw();
-}
-
-// Pick, never type: name, strength and time all come from fixed lists, so
-// there is one spelling of each medicine everywhere.
-function medDetails(x) {
-  const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(label)}</option>`;
-  const listed = x && x.name && !inCatalog(x.name) ? x.name : null; // an older entry typed before the list existed
-  let name = x?.name || '';
-  const draw = () => {
-    const doses = strengthsOf(name);
-    frame({
-      eyebrow: x ? 'From the box' : 'New medicine', title: x ? 'Details' : 'Add', tabId: 'meds', back: () => (x ? medCheck(x) : medsScreen()),
-      body: `<div class="j-input"><label for="mn">Medicine</label><select id="mn">${opt('', 'Choose a medicine', !name)}${listed ? opt(listed, listed, name === listed) : ''}${MED_CATALOG.map(([n]) => opt(n, n, n === name)).join('')}</select></div>
-        <div class="j-pair"><div class="j-input"><label for="md">Strength</label><select id="md" ${name ? '' : 'disabled'}>${opt('', NOT_SURE, !doses.includes(x?.dose))}${doses.map(d => opt(d, d, d === x?.dose)).join('')}</select></div>
-        <div class="j-input"><label for="mw">When</label><select id="mw">${opt('', NOT_SURE, !MED_WHEN.includes(x?.when))}${MED_WHEN.map(w => opt(w, w, w === x?.when)).join('')}</select></div></div>`,
-      act: primary('Next', '', `data-next ${name ? '' : 'disabled'}`),
-    });
-    $('#mn').onchange = e => { name = e.target.value; draw(); };
-    on('[data-next]', () => {
-      if (!name) return;
-      medConfirm(x, { name, dose: $('#md').value, when: $('#mw').value, status: 'current' });
-    });
-  };
-  draw();
-}
-
-const STATUS_WORD = { current: 'Taking', stopped: 'Stopped', unconfirmed: 'Not sure yet' };
-function medConfirm(before, after) {
-  const was = before ? `${STATUS_WORD[before.status] || 'Not sure yet'}${[before.dose, before.when].filter(Boolean).length ? ' · ' + [before.dose, before.when].filter(Boolean).join(' · ') : ''}` : 'Not on your list';
-  const same = !before || before.name === after.name;
-  const now = `${STATUS_WORD[after.status]}${[after.dose, after.when].filter(Boolean).length ? ' · ' + [after.dose, after.when].filter(Boolean).join(' · ') : ''}`;
+// Which medicine: picked, never typed, so there is one spelling of each
+// everywhere. Choosing one opens it. from: the entry whose name was wrong.
+function medPick(from = null) {
   frame({
-    eyebrow: 'Check a medicine', title: 'Confirm', tabId: 'meds', back: () => (before ? medCheck(before) : medDetails(null)),
-    // Same name before and after: show it once, in full, and only the change below it.
-    body: `<section class="j-card j-change" aria-label="The change"><span class="lbl">Save this change?</span>
-        ${same ? `<b class="j-medname">${esc(after.name)}</b>` : ''}
-        <div class="j-step"><span class="node was">${ic('clock', 's16')}</span><span><span class="tag">Before</span>${same ? '' : `<b>${esc(before?.name || '')}</b>`}<small>${esc(was)}</small></span></div>
-        <div class="j-step"><span class="node now">${ic('check', 's16')}</span><span><span class="tag">After</span>${same ? '' : `<b>${esc(after.name)}</b>`}<small>${esc(now)}</small></span></div>
-        <span class="by">${ic('user', 's16')}Changed by you · old version kept</span>
-      </section>
-      <p class="j-note">Updates the list your family and Leffy see. Not your prescription.</p>`,
-    act: primary('Save this change', 'check', 'data-save'),
+    title: from ? 'Right name' : 'Add', tabId: 'meds', back: () => (from ? medEdit(from) : medsScreen()),
+    body: `<div class="j-input"><label for="mn">${from ? `What is ${esc(from.name)} really?` : 'Which medicine?'}</label><select id="mn"><option value="">Choose a medicine</option>${MED_CATALOG.filter(([n]) => n !== from?.name).map(([n]) => `<option>${esc(n)}</option>`).join('')}</select></div>
+      <p class="j-note">Look for the name in small print on the box. It may differ from the brand.</p>`,
   });
+  $('#mn').onchange = e => {
+    const name = e.target.value; if (!name) return;
+    const m = currentMeds(canon || {});
+    const has = [...m.unconfirmed, ...m.current, ...m.stopped].find(x => x.name === name);
+    if (has && !from) return medEdit({ ...has, kind: { current: 'current', stopped: 'stopped' }[has.status] || 'unsure' }, { back: medPick });
+    medEdit({ name, dose: strengthsOf(name).includes(from?.dose) ? from.dose : '', when: from?.when || '', kind: from ? 'rename' : 'new', previous: from }, { back: () => medPick(from) });
+  };
+}
+
+// One medicine, one screen: tap what is different, then Save. Everything is
+// a chip, so a new strength is two taps from the list.
+const nb = s => String(s).replace(/(\d) (mg|mcg|IU)\b/g, '$1\u00a0$2'); // a strength never breaks across lines
+const WHEN_SHORT = { 'Morning and evening': 'Morning and evening', 'Before a test or procedure': 'Before a test' };
+const daysBack = n => melbDay(Date.now() - n * 86400000);
+function medEdit(x, { back = () => medsScreen() } = {}) {
+  const fresh = x.kind === 'new', rename = x.kind === 'rename';
+  const was = { status: { current: 'current', stopped: 'stopped' }[x.kind] || '', dose: x.dose || '', when: x.when || '' };
+  const v = { ...was, status: fresh || rename ? 'current' : was.status, from: '0' };
+  // An older entry keeps what it already says as a choice of its own.
+  const withOwn = (list, own) => (own && !list.includes(own) ? [...list, own] : [...list, '']);
+  const doses = strengthsOf(x.name).length || was.dose ? withOwn(strengthsOf(x.name), was.dose) : [];
+  const groups = [
+    !fresh && !rename && ['status', 'Do you take it?', [['current', 'Yes'], ['stopped', 'I stopped'], ['unconfirmed', 'Not sure']]],
+    doses.length && ['dose', 'Strength', doses.map(d => [d, d || NOT_SURE])],
+    ['when', 'When', withOwn(MED_WHEN, was.when).map(w => [w, w ? WHEN_SHORT[w] || w[0].toUpperCase() + w.slice(1) : NOT_SURE])],
+    fresh ? ['from', 'When did you start?', [['0', 'Today'], ['1', 'Yesterday'], ['3', '3 days ago'], ['7', 'A week ago'], ['14', '2 weeks ago'], ['listed', 'Longer ago']]]
+      : !rename && ['from', 'Since when?', [['0', 'Today'], ['1', 'Yesterday'], ['3', '3 days ago'], ['7', 'A week ago'], ['14', '2 weeks ago'], ['fix', 'Fix a mistake']]],
+  ].filter(Boolean);
+  const chips = ([key, title, list]) => `<div class="j-group" role="group" aria-label="${esc(title)}" data-g="${key}"><p class="j-sec">${esc(title)}</p><div class="j-chips">${list.map(([k, l]) => `<button class="j-chipbtn" data-k="${key}" data-v="${esc(k)}" aria-pressed="${v[key] === k}">${esc(l)}</button>`).join('')}</div></div>`;
+  frame({
+    eyebrow: fresh ? 'New medicine' : rename ? 'Right name' : [{ current: 'Taking', stopped: 'Stopped' }[x.kind] || 'Not sure yet', x.dose, x.when].filter(Boolean).join(' · '), title: shortName(x.name), tabId: 'meds', back,
+    body: `<div class="j-edit" data-deck>${groups.map(chips).join('')}</div>`,
+    act: `${fresh || rename ? '' : link('Wrong name?', 'data-name')}${primary('Save', 'check', 'data-save')}`,
+  });
+  const inSheet = (canon?.medications || []).some(m => m.name === x.name && m.status !== 'superseded' && m.status !== 'removed');
+  const stopping = () => v.status === 'stopped';
+  const diff = () => fresh || rename || !inSheet || v.status !== (was.status || 'unconfirmed') || (!stopping() && (v.dose !== was.dose || v.when !== was.when));
+  // Only the marks and the button change on a tap, so nothing moves.
+  const paint = () => {
+    app.querySelectorAll('[data-k]').forEach(b => {
+      b.setAttribute('aria-pressed', String(v[b.dataset.k] === b.dataset.v));
+      b.disabled = (stopping() && ['dose', 'when'].includes(b.dataset.k)) || (b.dataset.k === 'from' && !diff());
+    });
+    const s = $('[data-save]');
+    s.disabled = !v.status;
+    s.lastChild.textContent = diff() || !v.status ? 'Save' : 'No change';
+  };
+  app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { v[b.dataset.k] = b.dataset.v; navigator.vibrate?.(8); paint(); });
+  paint();
+  on('[data-name]', () => medPick(x));
   let busy = false;
   on('[data-save]', async () => {
-    if (busy) return; busy = true;
-    // Nothing changed: record that he checked it, rather than an update the
+    if (busy || !v.status) return; busy = true;
+    // Nothing different: record that he looked, rather than an update the
     // sheet would ignore and nobody could see.
-    if (before && before.name === after.name && (before.status || 'current') === after.status && (before.dose || '') === (after.dose || '') && (before.when || '') === (after.when || '')) {
-      const st = await note(MED_CHECK_TAG, `MED: still ${after.status === 'stopped' ? 'stopped' : 'taking'} ${after.name}`, { name: after.name, status: after.status });
+    if (!diff()) {
+      const st = await note(MED_CHECK_TAG, `MED: still ${{ stopped: 'stopped', current: 'taking' }[v.status] || 'not sure about'} ${x.name}`, { name: x.name, status: v.status });
       medsScreen();
-      return toast(st === 'saved' ? `Thanks. Noted, no change to ${after.name}.` : 'Noted here. Waiting to send.');
+      return toast(st === 'saved' ? `Noted, no change to ${shortName(x.name)}.` : 'Noted here. Waiting to send.');
     }
-    const p = { name: after.name, dose: after.dose || '', frequency: after.when || '', status: after.status, ...(before && before.from !== 'family-list' && before.name !== after.name ? { previousName: before.name } : {}), ...(before && before.name === after.name ? { existing: true } : {}) };
-    // Show it straight away; the server's copy replaces this on the next load.
-    const list = ((canon ||= {}).medications ||= []);
-    if (p.previousName) { const o = list.find(r => r.name === p.previousName); if (o) o.status = 'superseded'; }
-    const row = list.find(r => r.name === p.name);
-    if (row) Object.assign(row, { dose: p.dose, frequency: p.frequency, status: p.status, updated: today() });
-    else list.push({ name: p.name, dose: p.dose, frequency: p.frequency, status: p.status, source: 'app', updated: today() });
-    store.set('canon', canon);
-    const st = await send('medication', p);
-    if (st === 'rejected') return toast("That didn't save. Try again.");
-    medsScreen();
-    toast(st === 'saved' ? 'Saved. Your family and Leffy see the new list.' : 'Changed here. Waiting to send.');
+    const all = fresh || rename || !inSheet;
+    const p = {
+      name: x.name, status: v.status, ...(fresh || rename ? {} : { existing: true }),
+      ...(all || (!stopping() && v.dose !== was.dose) ? { dose: v.dose } : {}),
+      ...(all || (!stopping() && v.when !== was.when) ? { frequency: v.when } : {}),
+      ...(rename && x.previous?.from !== 'family-list' ? { previousName: x.previous.name } : {}),
+      ...(v.from === 'fix' || rename ? { fix: true } : v.from === 'listed' ? { listed: true } : { on: daysBack(+v.from), ...(fresh ? { started: daysBack(+v.from) } : {}) }),
+    };
+    // A legacy time he left as it was ("daily") goes with the entry it came from.
+    if (rename && p.frequency && !MED_WHEN.includes(p.frequency)) p.frequency = '';
+    saveMed(p, { undo: undoFor(x, was, p, inSheet) });
   });
+}
+// The write that puts it back, or null where one save cannot.
+function undoFor(x, was, p, inSheet) {
+  if (p.previousName) return null;
+  const same = { ...(p.on ? { on: p.on } : {}), ...(p.fix ? { fix: true } : {}), existing: true };
+  if (!inSheet) return { name: p.name, status: 'removed', ...same };
+  if (p.dose !== undefined && was.dose && inCatalog(x.name) && !strengthsOf(x.name).includes(was.dose)) return null;
+  return { name: p.name, status: was.status || 'unconfirmed', ...(p.dose !== undefined ? { dose: was.dose } : {}), ...(p.frequency !== undefined ? { frequency: was.when } : {}), ...same };
+}
+
+// Save a change. The next screen shows at once: what changed, the whole list
+// as it now stands, and one tap for how he feels, which is what a change is
+// later compared with.
+function saveMed(p, { undo = null } = {}) {
+  const before = canon?.medications || [];
+  const n = medLocal(canon ||= {}, p);
+  store.set('canon', canon);
+  const sending = send('medication', p).then(st => {
+    if (st !== 'rejected') return st;
+    // The server refused it: put the list back rather than show a change nobody has.
+    canon.medications = before; canon.notes = (canon.notes || []).filter(x => x !== n);
+    store.set('canon', canon);
+    medsScreen(); toast("That didn't save. Try again.");
+    return st;
+  });
+  const what = String(n?.text || '').split('\nDATA: ')[0].replace(/^MEDICINE CHANGE:\s*/, '').replace(/\. List now:[\s\S]*$/, '') || `${p.name} updated`;
+  const shown = p.on === today() ? what.replace(/, from \d+ \w+$/, ', from today') : what;
+  const list = currentMeds(canon).current;
+  // A long list, or a small screen, carries on to the next page.
+  const words = list.length ? list.map(medWords) : ['No medicines being taken'], per = innerWidth < 300 || innerHeight < 500 ? 1 : 4;
+  const nowCards = []; for (let i = 0; i < words.length; i += per) nowCards.push(words.slice(i, i + per));
+  const t0 = today();
+  const askFeel = !p.fix && !(canon.notes || []).some(x => x.tag === TAGS.feeling && x.by === 'Kimon' && melbDay(x.tsUTC) === t0);
+  frame({
+    title: 'Saved', tabId: 'meds', back: () => medsScreen(),
+    body: `<div data-deck class="j-edit"><section class="j-card j-change" role="status"><b class="j-medname">${esc(nb(shown))}</b><span class="by" data-savemsg>${ic('clock', 's16')}Saving…</span></section>
+      ${nowCards.map((part, i) => `<section class="j-card j-now"><p class="j-sec">Your list now${i ? ', continued' : ''}</p>${part.map(m => `<p>${esc(nb(m))}</p>`).join('')}</section>`).join('')}
+      ${askFeel ? `<div class="j-group"><p class="j-sec">How do you feel today?</p>${feelChips()}</div>` : ''}
+      ${p.fix || p.listed ? '' : '<p class="j-note">Not your doctor\'s or pharmacist\'s idea? Let them know.</p>'}</div>`,
+    act: `${undo ? link('Undo', 'data-undo') : ''}${primary('Done', '', 'data-done')}`,
+  });
+  sending.then(st => { const el = $('[data-savemsg]'); if (el) el.innerHTML = st === 'saved' ? `${ic('check', 's16')}Saved with today's list. Your family can see it.` : st === 'unsafe' ? 'Not saved. Tell your family directly.' : `${ic('phoneoff', 's16')}Kept on this phone. It sends by itself.`; });
+  on('[data-done]', () => medsScreen());
+  on('[data-undo]', async () => { medLocal(canon, undo); store.set('canon', canon); medsScreen(); const st = await send('medication', undo); toast(st === 'saved' ? 'Put back as it was.' : 'Put back here. Waiting to send.'); });
+  wireFeel(() => medsScreen());
+}
+
+/* ---------- how he feels, in one tap ---------- */
+const feelChips = () => `<div class="j-chips">${FEELINGS.map(([k, l]) => `<button class="j-chipbtn" data-feelnow="${k}">${esc(l)}</button>`).join('')}</div>`;
+function wireFeel(next) {
+  let busy = false;
+  onAll('[data-feelnow]', async b => {
+    if (busy) return; busy = true;
+    const [k, l] = FEELINGS.find(f => f[0] === b.dataset.feelnow);
+    b.setAttribute('aria-pressed', 'true'); navigator.vibrate?.(10);
+    const saving = note(TAGS.feeling, `FEELING: ${l.toLowerCase()}`, { feel: k });
+    // Not good: what is happening, through the same red-flag questions as always.
+    if (k === 'poor') return logSymptom();
+    next();
+    const st = await saving;
+    toast(st === 'saved' ? 'Thanks. Saved.' : 'Thanks. Waiting to send.');
+  });
+}
+
+/* ---------- his changes, and how he felt around them ---------- */
+let storyBack = () => medsScreen();
+function storyScreen(back) {
+  if (back) storyBack = back;
+  app.dataset.tabroot = '';
+  const all = medFeel(canon || {}), strip = feelStrip(canon || {});
+  const laneH = 26, T = 26, H = T + Math.max(1, strip.lanes.length) * laneH + 22;
+  const said = `${strip.marks.map(m => `Change ${m.n}, ${fmtDate(m.day)}: ${m.title}`).join('. ')}. ${strip.lanes.map(l => `${l.label} noted on ${l.days.map(d => fmtDate(d.day)).join(', ')}`).join('. ')}`;
+  frame({
+    title: 'How I felt', tabId: 'meds', back: () => storyBack(),
+    body: `<div class="j-pics" data-deck>
+      <section class="j-card j-strip"><div class="j-chart-h"><b>Changes and symptoms</b></div><svg height="${H}" data-strip role="img" aria-label="${esc(said)}"></svg>
+        <div class="j-legend"><span><i style="background:var(--ink)"></i>Medicine change</span><span><i style="background:var(--accent)"></i>A day you noted it</span></div></section>
+      ${all.map((g, i) => `<button class="j-card j-row j-storyrow" data-g="${i}"><span class="j-num">${all.length - i}</span><span class="j-tx"><b>${esc(nb(g.title))}</b><small>${esc(fmtDate(g.day))} · ${esc(feelLine(g))}</small></span>${ic('chev', 's16 chev')}</button>`).join('')}
+    </div>`,
+    act: primary('Note how I feel', 'plus', 'data-feel'),
+  });
+  // Drawn at the card's real size, so text and dots never stretch.
+  const svg = $('[data-strip]'), W = Math.max(200, Math.round(svg.getBoundingClientRect().width)), LW = 100;
+  const x = f => LW + 8 + f * (W - LW - 16);
+  // Numbers over their lines; two changes close together sit side by side.
+  let lastX = -99;
+  const marks = strip.marks.map(m => { const at = x(m.x), tx = Math.max(at, lastX + 20); lastX = tx; return `<line x1="${at}" x2="${at}" y1="${T - 6}" y2="${H - 20}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="${tx}" cy="10" r="9" fill="var(--ink)"/><text x="${tx}" y="14" text-anchor="middle" style="fill:var(--card);font-weight:650">${m.n}</text>`; }).join('');
+  const lanes = strip.lanes.length ? strip.lanes.map((l, i) => { const y = T + i * laneH + laneH / 2; return `<line x1="${LW}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="0" y="${y + 4}">${esc(l.label)}</text>${l.days.map(d => `<circle cx="${x(d.x)}" cy="${y}" r="5" fill="var(--accent)" stroke="var(--card)" stroke-width="2"><title>${esc(`${l.label}, ${fmtDate(d.day)}`)}</title></circle>`).join('')}`; }).join('')
+    : `<text x="0" y="${T + laneH / 2 + 4}">No symptoms noted</text>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `${lanes}${marks}<text x="${LW + 8}" y="${H - 2}">${esc(fmtDate(strip.from))}</text><text x="${W}" y="${H - 2}" text-anchor="end">Today</text>`;
+  onAll('[data-g]', b => storyOne(all[+b.dataset.g]));
+  on('[data-feel]', () => feelingScreen(() => storyScreen()));
+}
+// One change: the days before beside the days after.
+function storyOne(g) {
+  const cell = (n, of) => (of ? `${n || 'No'} day${n === 1 ? '' : 's'}` : 'None yet');
+  const mood = s => (s.good + s.ok + s.poor ? [s.good && `${s.good} good`, s.ok && `${s.ok} so-so`, s.poor && `${s.poor} not good`].filter(Boolean).join(', ') : 'Not noted');
+  const rows = [
+    ...g.symptoms.filter(s => s.id !== 'poor').map(s => [s.label, cell(s.before, g.before.days), cell(s.after, g.after.days), TREND_WORDS[s.trend] || '']),
+    ['How you felt', mood(g.before), mood(g.after), ''],
+    ['Blood pressure', g.before.bp ? `${g.before.bp.sys}/${g.before.bp.dia}` : 'Too few', g.after.bp ? `${g.after.bp.sys}/${g.after.bp.dia}` : 'Too few', 'Average at home'],
+  ];
+  const table = part => `<table class="j-card j-cmp"><thead><tr><td></td><th scope="col">${g.before.days} day${g.before.days === 1 ? '' : 's'} before</th><th scope="col">${g.after.days} day${g.after.days === 1 ? '' : 's'} after</th></tr></thead><tbody>${part.map(r => `<tr><th scope="row">${esc(r[0])}${r[3] ? `<small>${esc(r[3])}</small>` : ''}</th><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table>`;
+  const parts = []; for (let i = 0; i < rows.length; i += 4) parts.push(rows.slice(i, i + 4));
+  const cut = [g.cut.before && 'an earlier change came first', g.cut.after && 'another change followed'].filter(Boolean).join(', and ');
+  frame({
+    eyebrow: 'Before and after', title: fmtDate(g.day), tabId: 'meds', back: () => storyScreen(),
+    body: `<div class="j-pics" data-deck><p class="j-q">${esc(nb(g.words))}</p>${parts.map(table).join('')}
+      <p class="j-note">${g.early ? 'Early days. ' : ''}${cut ? `These days are fewer: ${cut}. ` : ''}${esc(CAVEAT)}</p></div>`,
+    act: primary('Note how I feel', 'plus', 'data-feel'),
+  });
+  on('[data-feel]', () => feelingScreen(() => storyOne(g)));
 }
 
 /* ---------- quick questions: one tap each ---------- */
@@ -1044,13 +1164,7 @@ function todaySlot() {
 }
 function applyLocal(action, p) {
   canon ||= {};
-  if (action === 'medication') {
-    const list = (canon.medications ||= []);
-    const row = list.find(r => r.name === p.name);
-    // Only the fields this write carries: a start month alone keeps the rest.
-    if (row) Object.assign(row, Object.fromEntries(['dose', 'frequency', 'started', 'status'].filter(k => p[k] !== undefined).map(k => [k, p[k]])), { updated: today() });
-    else list.push({ name: p.name, dose: p.dose || '', frequency: p.frequency || '', status: p.status, source: 'app', updated: today() });
-  }
+  if (action === 'medication') medLocal(canon, p);
   if (action === 'gap') { const g = (canon.gaps || []).find(x => x.id === p.id); if (g) g.status = p.status; }
   if (action === 'question') { const q = (canon.questions || []).find(x => x.id === p.id); if (q) Object.assign(q, { status: p.status, answer: p.answer }); }
   if (action === 'profile') (canon.profile ||= {})[p.key] = p.value;
@@ -1082,6 +1196,8 @@ function quickFlow() {
     }
     const n = quickNote(c, o);
     const st = await note(n.tag, n.summary, n.data);
+    // Worse since a change: straight to what is happening, with its red flags.
+    if (o.then === 'symptom') return logSymptom();
     // "I have the results": straight to the photo, so the result is in his record.
     if (o.then === 'photo') return resultsNext(st);
     todayScreen();
@@ -1103,17 +1219,22 @@ function resultsNext(st) {
 /* ---------- urgent help: the existing red-flag rules ---------- */
 // A calm way in: the weekly check-in, or noting a symptom. Both use the
 // existing red-flag rules; nothing here says he is unwell.
-function feelingScreen() {
+function feelingScreen(from = null) {
+  const back = typeof from === 'function' ? from : () => healthScreen();
   app.dataset.tabroot = '';
   const lastCheck = (canon?.notes || []).filter(n => n.tag === TAGS.check).map(n => n.tsUTC).sort().pop();
   const due = !lastCheck || Date.now() - new Date(lastCheck).getTime() > 6 * 86400000;
+  const askFeel = !(canon?.notes || []).some(n => n.tag === TAGS.feeling && n.by === 'Kimon' && melbDay(n.tsUTC) === today());
   frame({
-    title: 'Feeling', tabId: 'health', back: () => healthScreen(),
-    body: `<section class="j-card j-page">
+    title: 'Feeling', tabId: 'health', back,
+    body: `${askFeel ? `<div class="j-group"><p class="j-sec">How do you feel today?</p>${feelChips()}</div>` : ''}<section class="j-card j-page">
         <button class="j-row" data-check><span class="j-ic unsure">${ic('body', 's20')}</span><span class="j-tx"><b>Weekly check-in</b><small>${due ? 'Due · five quick questions' : 'Done this week'}</small></span>${ic('chev', 's16 chev')}</button>
         <button class="j-row" data-log><span class="j-ic bp">${ic('q', 's20')}</span><span class="j-tx"><b>Note a symptom</b><small>Anything you noticed</small></span>${ic('chev', 's16 chev')}</button>
+        ${medFeel(canon || {}).length ? `<button class="j-row" data-story><span class="j-ic tabl">${ic('trend', 's20')}</span><span class="j-tx"><b>Medicine changes</b><small>And how you felt around them</small></span>${ic('chev', 's16 chev')}</button>` : ''}
       </section>`,
   });
+  on('[data-story]', () => storyScreen(() => feelingScreen(from)));
+  wireFeel(back);
   on('[data-check]', () => bodyCheck());
   on('[data-log]', () => logSymptom());
 }
@@ -1122,7 +1243,7 @@ function logSymptom() {
   const log = {};
   const step1 = () => {
     frame({
-      eyebrow: '', title: 'Symptoms', tabId: 'health', back: feelingScreen,
+      eyebrow: '', title: 'Symptoms', tabId: 'health', back: () => feelingScreen(),
       body: `<p class="j-q">What's happening?</p><div class="j-grid">${SYMPTOMS.map(s => `<button class="j-opt${s.id === 'other' ? ' wide' : ''}" data-s="${s.id}">${esc(s.label)}</button>`).join('')}<button class="j-opt wide fine" data-fine>I'm feeling fine</button></div>`,
     });
     onAll('[data-s]', b => { log.symptom = b.dataset.s; step2(); });
@@ -1546,7 +1667,7 @@ keepFresh({ safe: () => app.dataset.tabroot === '1' && calm() });
       storage: ls, icon: id => ic(id, 's20'),
       server, onShown: save,
       hasHistory: readings().length > 0 || (canon?.notes || []).some(n => n.by === 'Kimon'),
-      onAction: a => { if (a === 'doctor') doctorScreen(); if (a === 'photo') addDocScreen(); if (a === 'letters') lettersScreen(); if (a === 'picture') pictureScreen(() => todayScreen()); if (a === 'adddoc') addDocScreen(); if (a === 'leffy') location.assign('/?full=1&leffy=1'); },
+      onAction: a => { if (a === 'doctor') doctorScreen(); if (a === 'photo') addDocScreen(); if (a === 'letters') lettersScreen(); if (a === 'picture') pictureScreen(() => todayScreen()); if (a === 'adddoc') addDocScreen(); if (a === 'meds') medsScreen(); if (a === 'leffy') location.assign('/?full=1&leffy=1'); },
     });
     const missing = shown ? '' : missingFromRecord(ls, server);
     if (missing) save(missing);
